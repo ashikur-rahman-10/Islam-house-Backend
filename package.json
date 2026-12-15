@@ -1,0 +1,39 @@
+{
+  "name": "islam-house-backend",
+  "version": "1.0.0",
+  "description": "Islam House Publications - e-commerce + POS backend",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "nodemon index.js",
+    "indexes": "node scripts/createIndexes.js",
+    "seed:admin": "node scripts/seedSuperAdmin.js",
+    "employee:login": "node scripts/setEmployeeLogin.js",
+    "migrate:employees": "node scripts/migrateEmployees.js",
+    "audit:money": "node scripts/auditMoney.js",
+    "test": "node --test",
+    "backfill:customers": "node scripts/backfillCustomers.js",
+    "migrate:batches": "node scripts/migrateToBatches.js",
+    "check:files": "node scripts/checkFiles.js",
+    "check:env": "node scripts/checkEnv.js",
+    "backfill:search": "node scripts/backfillSearch.js",
+    "repair:visibility": "node scripts/repairBookVisibility.js"
+  },
+  "engines": {
+    "node": "22.x"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "exceljs": "^4.4.0",
+    "express": "^4.21.2",
+    "firebase-admin": "^13.0.0",
+    "helmet": "^8.0.0",
+    "mongodb": "^6.10.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.7"
+  }
+}

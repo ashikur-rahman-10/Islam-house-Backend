@@ -1,0 +1,71 @@
+import { z } from 'zod';
+
+export const updateSettingsSchema = z.object({
+  body: z.object({
+    company: z.object({
+      name: z.string().trim().min(1).max(150),
+      address: z.string().trim().max(300),
+      phone: z.string().trim().max(30),
+      logoUrl: z.string().trim().max(500).refine((v) => v === '' || /^https:\/\//.test(v), 'Logo must be an https link (or empty for the default logo)'),
+    }).partial().strict(),
+    currency: z.string().trim().length(3),
+    timezone: z.string().trim().min(3).max(60),
+    invoice: z.object({
+      prefix: z.string().trim().min(1).max(10),
+      defaultSize: z.enum(['A4', 'A5']),
+      enableBarcode: z.boolean(),
+      enableQr: z.boolean(),
+    }).partial().strict(),
+    pos: z.object({ maxDiscountPercent: z.number().min(0).max(100) }).partial().strict(),
+    paymentAccounts: z.array(z.object({
+      id: z.string().trim().min(6).max(40),
+      method: z.enum(['bkash', 'nagad', 'rocket', 'bank']),
+      label: z.string().trim().min(1).max(40),
+      accountNumber: z.string().trim().min(1).max(60),
+      accountName: z.string().trim().max(80).optional(),
+      accountType: z.string().trim().max(20).optional(),
+      bankName: z.string().trim().max(60).optional(),
+      branch: z.string().trim().max(60).optional(),
+      instructions: z.string().trim().max(300).optional(),
+      qrUrl: z.string().trim().max(500).refine((v) => v === '' || /^https:\/\//.test(v), 'QR picture must be an https link').optional(),
+      active: z.boolean().optional(),
+    }).strict()).max(12).refine((l) => new Set(l.map((a) => a.id)).size === l.length, 'Duplicate account id'),
+    paymentMethods: z.object({
+      cash: z.boolean(), bank: z.boolean(), bkash: z.boolean(),
+      rocket: z.boolean(), nagad: z.boolean(), cod: z.boolean(),
+    }).partial().strict(),
+    site: z.object({
+      tagline: z.string().trim().max(160),
+      footerAbout: z.string().trim().max(400),
+      slides: z.array(z.object({ title: z.string().trim().min(1).max(80), text: z.string().trim().max(200), cta: z.string().trim().max(30), to: z.string().trim().max(200).refine((v) => v === '' || v.startsWith('/'), 'Link must start with /') }).strict()).max(5),
+      features: z.array(z.object({ icon: z.enum(['cod', 'shield', 'truck', 'return', 'tag', 'star']), title: z.string().trim().min(1).max(40), text: z.string().trim().max(80) }).strict()).max(4),
+    }).partial().strict(),
+    theme: z.object({
+      primary: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #0b8043'),
+      accent: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #f0bb3b'),
+      radius: z.enum(['soft', 'round', 'sharp']),
+    }).partial().strict(),
+    catalog: z.object({
+      preset: z.string().trim().max(30),
+      itemName: z.string().trim().min(1).max(30), itemNamePlural: z.string().trim().min(1).max(30),
+      creatorLabel: z.string().trim().min(1).max(30), creatorLabelPlural: z.string().trim().min(1).max(30),
+      translatorLabel: z.string().trim().min(1).max(30), translatorLabelPlural: z.string().trim().min(1).max(30),
+      editorLabel: z.string().trim().min(1).max(30).optional(), editorLabelPlural: z.string().trim().min(1).max(30).optional(),
+      publisherLabel: z.string().trim().min(1).max(30), publisherLabelPlural: z.string().trim().min(1).max(30),
+      categoryLabel: z.string().trim().min(1).max(30), categoryLabelPlural: z.string().trim().min(1).max(30),
+      codeLabel: z.string().trim().min(1).max(30),
+      showCreator: z.boolean(), showTranslator: z.boolean(), showEditor: z.boolean().optional(), showPublisher: z.boolean(), showCode: z.boolean(),
+      showPages: z.boolean(), showBinding: z.boolean(), showEdition: z.boolean(), showLanguage: z.boolean(),
+      trackExpiry: z.boolean(), expiryWarnDays: z.number().int().min(1).max(730),
+      customFields: z.array(z.object({
+        key: z.string().regex(/^[a-z][a-z0-9_]{0,29}$/, 'Field key: lower-case letters, numbers, _'),
+        label: z.string().trim().min(1).max(40),
+        type: z.enum(['text', 'number', 'date', 'yesno', 'select']),
+        options: z.array(z.string().trim().min(1).max(40)).max(20),
+        showOnStorefront: z.boolean(), required: z.boolean(),
+      }).strict()).max(12).refine((a) => new Set(a.map((f) => f.key)).size === a.length, 'Custom field keys must be different'),
+    }).partial().strict(),
+    shipping: z.object({ insideDhaka: z.number().min(0), outsideDhaka: z.number().min(0) }).partial().strict(),
+    stock: z.object({ allowNegativeStock: z.boolean() }).partial().strict(),
+  }).partial().strict().refine((b) => Object.keys(b).length > 0, 'Nothing to update'),
+});
