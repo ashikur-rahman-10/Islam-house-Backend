@@ -1,0 +1,22 @@
+# Render Blueprint: same backend as Vercel, running as a normal Node server
+services:
+  - type: web
+    name: islam-house-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      # copy the SAME values you use on Vercel (set them in the Render dashboard)
+      - { key: MONGODB_URI, sync: false }
+      - { key: DB_NAME, sync: false }
+      - { key: CLIENT_URL, sync: false }
+      - { key: FIREBASE_SERVICE_ACCOUNT_JSON, sync: false }
+      - { key: EMPLOYEE_JWT_SECRET, sync: false }   # MUST be identical to Vercel, or staff logins break when switching
+      - { key: EMPLOYEE_SESSION_HOURS, sync: false }
+      - { key: ALLOW_FIREBASE_STAFF, sync: false }
+      - { key: IMGBB_API_KEY, sync: false }
+      - { key: DEFAULT_WAREHOUSE_NAME, sync: false }
