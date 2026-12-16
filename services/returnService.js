@@ -2,7 +2,8 @@ import { getCollections, runInTransaction } from '../config/db.js';
 import { employeeSnapshot } from '../config/employeeAuth.js';
 import { AppError } from '../utils/AppError.js';
 import { withIdempotency } from '../utils/idempotency.js';
-import { paging, scopedKey } from '../utils/helpers.js';
+import { escapeRegex, paging, scopedKey } from '../utils/helpers.js';
+import { dhakaRange } from '../utils/dateRange.js';
 import { computeReturnSettlement, lineRefund, round2 } from './financeMath.js';
 import { nextNumber } from './counterService.js';
 import { quarantineDamaged, returnToBatches } from './batchService.js';
@@ -107,8 +108,12 @@ export async function listReturns(q) {
   const { returns } = getCollections();
   const { page, limit, skip } = paging(q);
   const filter = q.invoiceId ? { invoiceId: q.invoiceId } : {};
-  const [items, total] = await Promise.all([
-    returns.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray(), returns.countDocuments(filter),
+  if (q.q) { const rx = new RegExp(escapeRegex(String(q.q).trim()), 'i'); filter.$or = [{ invoiceNumber: rx }, { returnNumber: rx }]; }
+  if (q.from && q.to) { const { start, end } = dhakaRange(q.from, q.to); filter.createdAt = { $gte: start, $lt: end }; }
+  const [items, total, sums] = await Promise.all([
+    returns.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray(),
+    returns.countDocuments(filter),
+    returns.aggregate([{ $match: { ...filter, status: 'approved' } }, { $group: { _id: null, refund: { $sum: '$totalRefund' }, pcs: { $sum: { $sum: '$items.quantity' } } } }]).toArray(),
   ]);
-  return { items, total, page, pages: Math.ceil(total / limit) };
+  return { items, total, page, pages: Math.ceil(total / limit), totalRefund: round2(sums[0]?.refund || 0), totalPcs: sums[0]?.pcs || 0 };
 }

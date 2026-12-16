@@ -203,6 +203,8 @@ export async function adjustStock({ bookId, type, quantityChange, newQuantity, u
     if (newQuantity !== undefined) delta = newQuantity - stockOf(await stockMap([bookId], { session }), bookId).onHand;
     if (!delta) throw new AppError(400, 'No change to apply');
     if (type === 'damage' && delta > 0) throw new AppError(400, 'Damaged stock must be a decrease');
+    if (type === 'gift' && delta > 0) throw new AppError(400, 'A gift must be a decrease');
+    if (type === 'gift' && String(reason || '').trim().length < 3) throw new AppError(400, 'Write who the gift is for (note)');
 
     if (delta > 0) {
       if (!(unitCost > 0)) throw new AppError(400, 'A unit cost is required when adding stock (it creates a new batch)');
@@ -218,7 +220,7 @@ export async function adjustStock({ bookId, type, quantityChange, newQuantity, u
       } else {
         allocations = (await planFor(bookId, q, { session })).allocations;
       }
-      await applyAllocations({ allocations, type: type === 'damage' ? 'damage' : 'adjustment', referenceType: 'adjustment', referenceId: bookId, reason, userId: user._id, session });
+      await applyAllocations({ allocations, type: type === 'damage' ? 'damage' : type === 'gift' ? 'gift' : 'adjustment', referenceType: 'adjustment', referenceId: bookId, reason, userId: user._id, session });
     }
     await logAudit({ actorId: user._id, action: `stock.${type}`, entityType: 'book', entityId: bookId, after: { quantityChange: delta, batchId: batchId || null }, reason }, { session });
     return { bookId, delta };

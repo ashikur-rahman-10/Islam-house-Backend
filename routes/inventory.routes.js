@@ -32,15 +32,18 @@ router.get('/movements', h(async (req, res) => {
   if (req.query.bookId) f.bookId = toObjectId(req.query.bookId, 'bookId');
   if (req.query.type) f.type = req.query.type;
   if (req.query.from && req.query.to) { const { start, end } = dhakaRange(req.query.from, req.query.to); f.createdAt = { $gte: start, $lt: end }; }
-  const [items, total] = await Promise.all([
+  const [items, total, sums] = await Promise.all([
     stockMovements.aggregate([
       { $match: f }, { $sort: { createdAt: -1 } }, { $skip: skip }, { $limit: limit },
       { $lookup: { from: 'books', localField: 'bookId', foreignField: '_id', as: 'b', pipeline: [{ $project: { title: 1, sku: 1 } }] } },
-      { $addFields: { book: { $first: '$b' } } }, { $project: { b: 0 } },
+      { $lookup: { from: 'users', localField: 'createdBy', foreignField: '_id', as: 'u', pipeline: [{ $project: { name: 1 } }] } },
+      { $addFields: { book: { $first: '$b' }, by: { $first: '$u.name' } } }, { $project: { b: 0, u: 0 } },
     ]).toArray(),
     stockMovements.countDocuments(f),
+    // pieces per kind for the same filter, so the page can show "Added / Damaged / Gifted / Sold" at the top
+    stockMovements.aggregate([{ $match: f }, { $group: { _id: '$type', qty: { $sum: { $abs: '$quantityChange' } } } }]).toArray(),
   ]);
-  res.json({ items, total, page, pages: Math.ceil(total / limit) });
+  res.json({ items, total, page, pages: Math.ceil(total / limit), totals: Object.fromEntries(sums.map((x) => [x._id, x.qty])) });
 }));
 
 router.get('/batches', h(async (req, res) => {

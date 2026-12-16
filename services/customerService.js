@@ -1,3 +1,4 @@
+import { dhakaRange } from '../utils/dateRange.js';
 import { getCollections, runInTransaction } from '../config/db.js';
 import { P, hasPermission } from '../config/permissions.js';
 import { AppError } from '../utils/AppError.js';
@@ -93,13 +94,20 @@ export async function customersWithDue(q, user) {
   const { page, limit, skip } = paging(q, 20);
   // staff who may only see their own sales see only their own customers' dues
   const own = hasPermission(user, P.SALES_VIEW_ALL) || hasPermission(user, P.PAYMENTS_VIEW) ? {} : { salesExecutiveId: user._id };
+  // optional date filter on the invoice date (old opening dues use their opening date)
+  let dateMatch = {};
+  if (q.from && q.to) {
+    const { start, end } = dhakaRange(q.from, q.to);
+    const r = { $gte: start, $lt: end };
+    dateMatch = { $or: [{ finalizedAt: r }, { finalizedAt: null, openingDate: r }] };
+  }
   const term = String(q.q || '').trim();
   const digits = searchDigits(term);
   const or = [{ 'c.name': new RegExp(escapeRegex(term), 'i') }];
   if (digits.length >= 3) or.push({ 'c.phoneNormalized': new RegExp(escapeRegex(digits)) });
 
   const [r] = await sales.aggregate([
-    { $match: { dueAmount: { $gt: 0 }, customerId: { $ne: null }, ...own } },
+    { $match: { dueAmount: { $gt: 0 }, customerId: { $ne: null }, ...own, ...dateMatch } },
     { $group: { _id: '$customerId', invoices: { $sum: 1 }, due: { $sum: '$dueAmount' }, oldest: { $min: { $ifNull: ['$finalizedAt', '$openingDate'] } } } },
     { $lookup: { from: 'customers', localField: '_id', foreignField: '_id', as: 'c' } },
     { $unwind: '$c' },

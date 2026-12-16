@@ -72,7 +72,7 @@ export const supplierPaymentSchema = z.object({
 
 export const adjustmentSchema = z.object({
   body: z.object({
-    bookId: oid, type: z.enum(['adjustment', 'damage', 'opening']),
+    bookId: oid, type: z.enum(['adjustment', 'damage', 'opening', 'gift']),
     quantityChange: z.number().int().optional(), newQuantity: z.number().int().min(0).optional(),
     unitCost: positive.optional(), expiryDate: z.coerce.date().optional(), batchId: oid.optional(),
     reason: z.string().trim().min(3).max(300),
