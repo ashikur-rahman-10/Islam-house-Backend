@@ -3,6 +3,7 @@ import { CATALOG_PRESETS } from './catalogPresets.js';
 export const defaultSettings = {
   company: {
     name: 'Islam House Publications',
+    nameBn: '',
     address: '',
     phone: '',
     logoUrl: '',
@@ -11,6 +12,7 @@ export const defaultSettings = {
   timezone: 'Asia/Dhaka',
   invoice: {
     prefix: 'INV',
+    shopNameLanguage: 'en', // which shop name the invoice prints: en | bn | both
     defaultSize: 'A4',
     enableBarcode: true,
     enableQr: true,

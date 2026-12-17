@@ -14,6 +14,7 @@
     "audit:money": "node scripts/auditMoney.js",
     "test": "node --test",
     "backfill:customers": "node scripts/backfillCustomers.js",
+    "backfill:mrp": "node scripts/backfillInvoiceMrp.js",
     "migrate:batches": "node scripts/migrateToBatches.js",
     "check:files": "node scripts/checkFiles.js",
     "check:env": "node scripts/checkEnv.js",

@@ -37,7 +37,7 @@ export async function finalizeSale({
 
   // FIFO cost allocation (or the exact batches an online order reserved) BEFORE totals, so COGS is the real batch cost
   // a combo (package) has no stock of its own: selling one takes the items inside it out of stock
-  const docs = await booksCol.find({ _id: { $in: lines.map((l) => l.bookId) } }, { session, projection: { isPackage: 1, components: 1 } }).toArray();
+  const docs = await booksCol.find({ _id: { $in: lines.map((l) => l.bookId) } }, { session, projection: { isPackage: 1, components: 1, sellingPrice: 1 } }).toArray();
   const docById = new Map(docs.map((d) => [String(d._id), d]));
   const innerIds = docs.filter(isCombo).flatMap((d) => d.components.map((c) => c.bookId));
   const innerTitle = new Map((innerIds.length ? await booksCol.find({ _id: { $in: innerIds } }, { session, projection: { title: 1 } }).toArray() : []).map((d) => [String(d._id), d.title]));
@@ -76,7 +76,7 @@ export async function finalizeSale({
     saleChannel: channel, status: 'finalized',
     items: totals.items.map((i) => ({
       bookId: i.bookId, titleSnapshot: i.titleSnapshot, skuSnapshot: i.skuSnapshot, quantity: i.quantity,
-      unitPrice: i.unitPrice, discountAmount: i.discountAmount, ...(i.mrpSnapshot !== undefined && { mrpSnapshot: i.mrpSnapshot }),
+      unitPrice: i.unitPrice, discountAmount: i.discountAmount, mrpSnapshot: i.mrpSnapshot ?? docById.get(String(i.bookId))?.sellingPrice ?? i.unitPrice,
       unitCostSnapshot: isCombo(docById.get(String(i.bookId))) ? round2(i.costTotal / i.quantity) : averageCost(allocByBook.get(String(i.bookId))), lineTotal: i.lineTotal, costTotal: i.costTotal,
       // for a combo each allocation also says WHICH item it came from, and the sale line remembers what was inside it
       batchAllocations: allocByBook.get(String(i.bookId)).map(({ batchId, quantity, unitCost, bookId }) => ({ batchId, quantity, unitCost, ...(isCombo(docById.get(String(i.bookId))) && { bookId }) })),
@@ -153,7 +153,7 @@ export async function createPosSale({ user, body }) {
       }
       return {
         bookId: b._id, quantity: i.quantity, unitPrice, discountAmount: i.discountAmount || 0, discountPercent: i.discountPercent || 0,
-        titleSnapshot: b.title, skuSnapshot: b.sku, mrpSnapshot: effectivePrice(b),
+        titleSnapshot: b.title, skuSnapshot: b.sku, mrpSnapshot: b.sellingPrice,
       };
     });
 

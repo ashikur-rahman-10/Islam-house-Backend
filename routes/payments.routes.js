@@ -10,6 +10,7 @@ import { asyncHandler as h } from '../utils/asyncHandler.js';
 import { dhakaRange } from '../utils/dateRange.js';
 import { paging } from '../utils/helpers.js';
 import { toObjectId } from '../utils/objectId.js';
+import { AppError } from '../utils/AppError.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -32,6 +33,28 @@ router.get('/', authorize(P.PAYMENTS_VIEW, P.PAYMENTS_COLLECT), h(async (req, re
     payments.countDocuments(f),
   ]);
   res.json({ items, total, page, pages: Math.ceil(total / limit) });
+}));
+
+// One payment with everything about it (the page opened from a payment number)
+router.get('/by-number/:number', authorize(P.PAYMENTS_VIEW, P.PAYMENTS_COLLECT), h(async (req, res) => {
+  const { payments, sales, accounts, users, customers } = getCollections();
+  const p = await payments.findOne({ paymentNumber: String(req.params.number) });
+  if (!p) throw new AppError(404, 'Payment not found');
+  const { idempotencyKey, ...payment } = p;
+  const [invoice, account, collector, verifier, customer, reversalOf, reversedBy] = await Promise.all([
+    p.invoiceId ? sales.findOne({ _id: p.invoiceId }, { projection: { invoiceNumber: 1, grandTotal: 1, paidAmount: 1, dueAmount: 1, paymentStatus: 1, customerSnapshot: 1, finalizedAt: 1 } }) : null,
+    p.accountId ? accounts.findOne({ _id: p.accountId }, { projection: { name: 1, type: 1 } }) : null,
+    p.collectedBy ? users.findOne({ _id: p.collectedBy }, { projection: { name: 1 } }) : null,
+    p.verifiedBy ? users.findOne({ _id: p.verifiedBy }, { projection: { name: 1 } }) : null,
+    p.customerId ? customers.findOne({ _id: p.customerId }, { projection: { name: 1, phone: 1, code: 1 } }) : null,
+    p.reversesPaymentId ? payments.findOne({ _id: p.reversesPaymentId }, { projection: { paymentNumber: 1 } }) : null,
+    payments.findOne({ reversesPaymentId: p._id }, { projection: { paymentNumber: 1 } }),
+  ]);
+  res.json({
+    payment, invoice, customer,
+    accountName: account?.name || '', collectedByName: collector?.name || '', verifiedByName: verifier?.name || '',
+    reversalOfNumber: reversalOf?.paymentNumber || '', reversedByNumber: reversedBy?.paymentNumber || '',
+  });
 }));
 
 router.post('/:id/verify', authorize(P.PAYMENTS_COLLECT), validate(verifySchema), h(async (req, res) => {

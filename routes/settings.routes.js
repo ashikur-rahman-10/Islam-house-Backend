@@ -29,7 +29,7 @@ router.get('/public', revalidate, asyncHandler(async (_req, res) => {
     featureFlags, company: s.company, currency: s.currency, timezone: s.timezone,
     paymentMethods: s.paymentMethods, paymentAccounts: activeAccounts(s).map(publicAccount), shipping: s.shipping,
     site: s.site, theme: s.theme, catalog: s.catalog,
-    invoice: { defaultSize: s.invoice.defaultSize, enableBarcode: s.invoice.enableBarcode, enableQr: s.invoice.enableQr },
+    invoice: { defaultSize: s.invoice.defaultSize, shopNameLanguage: s.invoice.shopNameLanguage || 'en', enableBarcode: s.invoice.enableBarcode, enableQr: s.invoice.enableQr },
   });
 }));
 

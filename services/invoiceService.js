@@ -4,6 +4,7 @@ import { P, hasPermission } from '../config/permissions.js';
 import { AppError } from '../utils/AppError.js';
 import { escapeRegex, paging, randomToken, sha256 } from '../utils/helpers.js';
 import { dhakaRange } from '../utils/dateRange.js';
+import { fillMrp } from '../utils/mrp.js';
 import { getSettings } from './settingsService.js';
 
 /** QR token: raw token goes in the QR URL, only its hash is stored */
@@ -36,7 +37,7 @@ export async function verifyToken(token) {
 const ownerFilter = (user) => (hasPermission(user, P.SALES_VIEW_ALL) ? {} : { salesExecutiveId: user._id });
 
 export async function getInvoice(invoiceNumber, user) {
-  const { sales, payments, customers, accounts } = getCollections();
+  const { sales, payments, customers, accounts, books } = getCollections();
   const s = await sales.findOne({ invoiceNumber, ...ownerFilter(user) });
   if (!s) throw new AppError(404, 'Invoice not found');
   const pays = await payments.find({ invoiceId: s._id }).sort({ receivedAt: 1 }).toArray();
@@ -53,6 +54,15 @@ export async function getInvoice(invoiceNumber, user) {
   }
   const accs = await accounts.find({ _id: { $in: pays.map((p) => p.accountId).filter(Boolean) } }, { projection: { name: 1 } }).toArray();
   const accName = new Map(accs.map((a) => [String(a._id), a.name]));
+  // invoices made before MRP was saved: take the book's price now and save it on the invoice, so it is fixed from here on
+  if (s.items.some((i) => i.mrpSnapshot === undefined || i.mrpSnapshot === null)) {
+    const bs = await books.find({ _id: { $in: s.items.map((i) => i.bookId) } }, { projection: { sellingPrice: 1 } }).toArray();
+    const { items: filled, changes } = fillMrp(s.items, new Map(bs.map((b) => [String(b._id), b.sellingPrice])));
+    if (changes.length) {
+      await sales.updateOne({ _id: s._id }, { $set: Object.fromEntries(changes.map((c) => [`items.${c.index}.mrpSnapshot`, c.mrp])) });
+      s.items = filled;
+    }
+  }
   return {
     invoice: s,
     customerCode,

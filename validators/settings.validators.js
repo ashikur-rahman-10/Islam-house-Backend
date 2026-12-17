@@ -4,6 +4,7 @@ export const updateSettingsSchema = z.object({
   body: z.object({
     company: z.object({
       name: z.string().trim().min(1).max(150),
+      nameBn: z.string().trim().max(150),
       address: z.string().trim().max(300),
       phone: z.string().trim().max(30),
       logoUrl: z.string().trim().max(500).refine((v) => v === '' || /^https:\/\//.test(v), 'Logo must be an https link (or empty for the default logo)'),
@@ -13,6 +14,7 @@ export const updateSettingsSchema = z.object({
     invoice: z.object({
       prefix: z.string().trim().min(1).max(10),
       defaultSize: z.enum(['A4', 'A5']),
+      shopNameLanguage: z.enum(['en', 'bn', 'both']),
       enableBarcode: z.boolean(),
       enableQr: z.boolean(),
     }).partial().strict(),
