@@ -76,7 +76,7 @@ export async function finalizeSale({
     saleChannel: channel, status: 'finalized',
     items: totals.items.map((i) => ({
       bookId: i.bookId, titleSnapshot: i.titleSnapshot, skuSnapshot: i.skuSnapshot, quantity: i.quantity,
-      unitPrice: i.unitPrice, discountAmount: i.discountAmount,
+      unitPrice: i.unitPrice, discountAmount: i.discountAmount, ...(i.mrpSnapshot !== undefined && { mrpSnapshot: i.mrpSnapshot }),
       unitCostSnapshot: isCombo(docById.get(String(i.bookId))) ? round2(i.costTotal / i.quantity) : averageCost(allocByBook.get(String(i.bookId))), lineTotal: i.lineTotal, costTotal: i.costTotal,
       // for a combo each allocation also says WHICH item it came from, and the sale line remembers what was inside it
       batchAllocations: allocByBook.get(String(i.bookId)).map(({ batchId, quantity, unitCost, bookId }) => ({ batchId, quantity, unitCost, ...(isCombo(docById.get(String(i.bookId))) && { bookId }) })),
@@ -153,7 +153,7 @@ export async function createPosSale({ user, body }) {
       }
       return {
         bookId: b._id, quantity: i.quantity, unitPrice, discountAmount: i.discountAmount || 0, discountPercent: i.discountPercent || 0,
-        titleSnapshot: b.title, skuSnapshot: b.sku,
+        titleSnapshot: b.title, skuSnapshot: b.sku, mrpSnapshot: effectivePrice(b),
       };
     });
 

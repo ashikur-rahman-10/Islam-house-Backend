@@ -1,3 +1,4 @@
+import { nextSequence } from './counterService.js';
 import { getCollections } from '../config/db.js';
 import { P, hasPermission } from '../config/permissions.js';
 import { AppError } from '../utils/AppError.js';
@@ -35,14 +36,28 @@ export async function verifyToken(token) {
 const ownerFilter = (user) => (hasPermission(user, P.SALES_VIEW_ALL) ? {} : { salesExecutiveId: user._id });
 
 export async function getInvoice(invoiceNumber, user) {
-  const { sales, payments } = getCollections();
+  const { sales, payments, customers, accounts } = getCollections();
   const s = await sales.findOne({ invoiceNumber, ...ownerFilter(user) });
   if (!s) throw new AppError(404, 'Invoice not found');
   const pays = await payments.find({ invoiceId: s._id }).sort({ receivedAt: 1 }).toArray();
   const settings = await getSettings();
+  // short customer number (1, 2, 3 ...) printed on the invoice; given the first time a customer's invoice is opened
+  let customerCode = null;
+  if (s.customerId) {
+    const c = await customers.findOne({ _id: s.customerId }, { projection: { code: 1 } });
+    if (c && !c.code) {
+      const code = await nextSequence('customer');
+      await customers.updateOne({ _id: c._id, code: { $exists: false } }, { $set: { code } });
+      customerCode = (await customers.findOne({ _id: c._id }, { projection: { code: 1 } }))?.code ?? code;
+    } else customerCode = c?.code ?? null;
+  }
+  const accs = await accounts.find({ _id: { $in: pays.map((p) => p.accountId).filter(Boolean) } }, { projection: { name: 1 } }).toArray();
+  const accName = new Map(accs.map((a) => [String(a._id), a.name]));
   return {
     invoice: s,
-    payments: pays.map(({ idempotencyKey, ...p }) => p),
+    customerCode,
+    soldBy: s.employeeSnapshot?.username || s.employeeSnapshot?.name || '',
+    payments: pays.map(({ idempotencyKey, ...p }) => ({ ...p, accountName: accName.get(String(p.accountId)) || '' })),
     company: settings.company, currency: settings.currency, invoiceSettings: settings.invoice, catalog: { itemName: settings.catalog.itemName, codeLabel: settings.catalog.codeLabel },
   };
 }
