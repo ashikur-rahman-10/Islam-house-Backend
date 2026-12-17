@@ -16,18 +16,6 @@ const MONEY = [P.REPORTS_FINANCIAL, P.PAYMENTS_VIEW];
 const row = (label, value, kind = 'money', tone) => ({ label, value, kind, ...(tone && { tone }) });
 const sign = (v) => (v > 0 ? 'good' : v < 0 ? 'bad' : undefined);
 
-/** Cash and bank balance of every account at the END of a day (opening balance + all money in - out up to then). */
-async function balancesAt(end) {
-  const { accounts, financialTransactions } = getCollections();
-  const sums = await financialTransactions.aggregate([
-    { $match: { transactionDate: { $lt: end } } },
-    { $group: { _id: '$accountId', in: { $sum: { $cond: [{ $eq: ['$direction', 'in'] }, '$amount', 0] } }, out: { $sum: { $cond: [{ $eq: ['$direction', 'out'] }, '$amount', 0] } } } },
-  ]).toArray();
-  const m = new Map(sums.map((s) => [String(s._id), s]));
-  const list = await accounts.find({}).sort({ createdAt: 1 }).toArray();
-  return list.map((a) => { const s = m.get(String(a._id)) || { in: 0, out: 0 }; return { name: a.name, type: a.type, balance: r2((a.openingBalance || 0) + s.in - s.out) }; });
-}
-
 /**
  * The dashboard: six "overall" cards and eight cards for one chosen day (default today).
  * Every card carries its own small summary, which the page shows when the card is clicked.
@@ -50,21 +38,20 @@ export async function dashboardSummary(user, { date } = {}) {
   const needDues = can.customerDue || can.vendorDue;
   const needDayPL = can.profit || can.profitLoss || can.net || can.ret;
 
-  const [stock, dues, monthPL, low, dayPL, collections, expenses, soldRows, retRows, accounts] = await Promise.all([
+  const [stock, dues, monthPL, low, dayPL, collections, expenses, soldRows, retRows] = await Promise.all([
     needStock ? rep.stockReport() : null,
     needDues ? rep.duesReport() : null,
     can.profitMonth ? rep.profitLoss({ from: month, to: today }) : null,
     can.lowStock ? lowStock() : null,
     needDayPL ? rep.profitLoss({ from: day, to: day }) : null,
-    can.transactions ? rep.collectionsReport({ from: day, to: day }) : null,
-    can.expenses ? rep.expensesReport({ from: day, to: day }) : null,
+    (can.transactions || can.cash) ? rep.collectionsReport({ from: day, to: day }) : null,
+    (can.expenses || can.cash) ? rep.expensesReport({ from: day, to: day }) : null,
     can.sold ? sales.aggregate([
       { $match: { finalizedAt: { $gte: start, $lt: end } } }, { $unwind: '$items' },
       { $group: { _id: '$items.bookId', title: { $first: '$items.titleSnapshot' }, qty: { $sum: '$items.quantity' }, amount: { $sum: '$items.lineTotal' } } },
       { $sort: { qty: -1 } },
     ]).toArray() : null,
     can.ret ? returns.find({ createdAt: { $gte: start, $lt: end }, status: 'approved' }).sort({ createdAt: -1 }).toArray() : null,
-    can.cash ? balancesAt(end) : null,
   ]);
   const invoicesToday = (can.sold || can.net) ? await sales.countDocuments({ finalizedAt: { $gte: start, $lt: end } }) : 0;
 
@@ -158,10 +145,14 @@ export async function dashboardSummary(user, { date } = {}) {
       link: '/admin/statement' } });
   }
   if (can.cash) {
-    const cash = accounts.filter((a) => a.type === 'cash').reduce((t, a) => t + a.balance, 0);
-    daily.push({ id: 'closingCash', label: "Today's closing cash amount", value: r2(cash), kind: 'money', hint: day === today ? 'Right now' : 'End of that day', summary: {
-      rows: [...accounts.map((a) => row(a.name, a.balance)), row('All accounts together', r2(accounts.reduce((t, a) => t + a.balance, 0)))],
-      note: 'The big number is the cash accounts only. Bank and mobile money are listed here.', link: '/admin/accounts' } });
+    // only that day's money: what came in (payments received, less refunds) minus what went out (business expenses). Not a running balance.
+    const income = collections.summary.netCollections;
+    const spent = expenses.summary.total;
+    const closing = r2(income - spent);
+    daily.push({ id: 'closingCash', label: "Today's closing cash amount", value: closing, kind: 'money', tone: sign(closing), hint: 'Income - expenses', summary: {
+      rows: [row('Income (money received)', collections.summary.collections), row('Refunds and reversals', r2(collections.summary.refunds + collections.summary.reversals)), row('Net income', income), row('Expenses', spent, 'money', spent > 0 ? 'bad' : undefined), row('Closing amount (income - expenses)', closing, 'money', sign(closing))],
+      table: { title: 'Income by method', columns: [['method', 'Method'], ['count', 'Payments', 'count'], ['amount', 'Amount', 'money']], rows: collections.tables.byMethod },
+      note: 'This is only that one day: money received minus expenses. It is not the total balance of your cash and bank accounts (see Accounts for that).', link: '/admin/accounts' } });
   }
 
   return { date: day, today, overall, daily };
