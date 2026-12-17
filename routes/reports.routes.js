@@ -8,6 +8,7 @@ import * as rep from '../services/reportService.js';
 import { reportToXlsx } from '../services/excelService.js';
 import { resolveSalesScope, employeeFilter, redactKeys } from '../config/reportScope.js';
 import { dashboardFor, saveLayout } from '../services/dashboardService.js';
+import { dashboardSummary } from '../services/dashboardSummaryService.js';
 import { getCollections } from '../config/db.js';
 import { requireFeature } from '../middleware/requireFeature.js';
 import { featureEnabled } from '../services/featureService.js';
@@ -60,6 +61,11 @@ router.get('/dashboard-widgets', authorize(P.REPORTS_FINANCIAL, P.REPORTS_SALES,
   const from = ok(req.query.from); const to = ok(req.query.to);
   if (from && to && from > to) throw new AppError(400, '"From" date must not be after "To" date');
   res.json(await dashboardFor(req.user, { from, to }));
+}));
+// The card dashboard: six overall cards + eight cards for one day, each with a small summary for the click-to-open popup
+router.get('/dashboard-summary', authorize(P.REPORTS_FINANCIAL, P.REPORTS_SALES, P.REPORTS_OWN_SALES, P.PAYMENTS_VIEW, P.EXPENSES_VIEW, P.STOCK_VIEW, P.REPORTS_INVENTORY, P.PROFIT_VIEW, P.REPORTS_CASHBANK), h(async (req, res) => {
+  const date = typeof req.query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.date) ? req.query.date : undefined;
+  res.json(await dashboardSummary(req.user, { date }));
 }));
 router.put('/dashboard-layout', authorize(P.REPORTS_FINANCIAL, P.REPORTS_SALES, P.REPORTS_OWN_SALES, P.PAYMENTS_VIEW, P.EXPENSES_VIEW, P.STOCK_VIEW, P.REPORTS_INVENTORY, P.PROFIT_VIEW, P.REPORTS_CASHBANK), h(async (req, res) => {
   const layout = await saveLayout(req.user, req.body?.layout);
