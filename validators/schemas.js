@@ -116,6 +116,14 @@ export const posSaleSchema = z.object({
     payments: z.array(payLine).max(5).optional(),
   }).strict(),
 });
+export const editInvoiceSchema = z.object({
+  body: z.object({
+    reason: z.string().trim().min(3).max(300),
+    items: z.array(z.object({ bookId: oid, quantity: qty, discountAmount: money.optional(), discountPercent: z.number().min(0).max(100).optional() }).strict()).min(1).max(200),
+    orderDiscount: money.optional(),
+    orderDiscountPercent: z.number().min(0).max(100).optional(),
+  }).strict(),
+});
 const quoteItem = z.object({ bookId: oid, quantity: qty, discountAmount: money.optional(), discountPercent: z.number().min(0).max(100).optional(), unitPriceOverride: money.optional() }).strict();
 const quoteFields = {
   priceList: z.enum(['retail', 'wholesale']).optional(),

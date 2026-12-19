@@ -139,6 +139,7 @@ export async function createPosSale({ user, body }) {
       if (!(await featureEnabled('wholesale'))) throw new AppError(403, 'This feature is turned off');
       if (!hasPermission(user, P.PRICING_WHOLESALE)) throw new AppError(403, 'You are not allowed to sell at wholesale prices');
     }
+    const posSettings = await getSettings({ session });
     const overrides = [];
     const lines = body.items.map((i) => {
       const b = byId.get(String(i.bookId));
@@ -147,6 +148,7 @@ export async function createPosSale({ user, body }) {
       const listPrice = priceFor(b, priceList, effectivePrice);
       let unitPrice = listPrice;
       if (i.unitPriceOverride !== undefined && i.unitPriceOverride !== listPrice) {
+        if (!posSettings.pos?.allowPriceChange) throw new AppError(403, 'Changing a price at the POS is turned off in Settings');
         if (!hasPermission(user, P.PRICING_OVERRIDE)) throw new AppError(403, 'You are not allowed to change a price');
         unitPrice = i.unitPriceOverride;
         overrides.push({ bookId: b._id, title: b.title, listPrice, price: unitPrice });

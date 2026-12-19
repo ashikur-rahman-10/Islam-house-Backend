@@ -60,6 +60,7 @@ export const P = {
   QUOTATIONS_RESERVE: 'quotations.reserve',
   REPORTS_TEAM_SALES: 'reports.teamSales',
   REPORTS_CASHBANK: 'reports.cashBank',
+  INVOICES_EDIT: 'invoices.edit',
 };
 
 const ALL = '*';
@@ -146,6 +147,7 @@ export const PERMISSION_CATALOG = [
     [P.POS_SELL, 'Use POS'], [P.SALES_VIEW_OWN, 'View own sales'], [P.SALES_VIEW_ALL, 'View all sales'], [P.ORDERS_MANAGE, 'Manage online orders'],
     [P.DISCOUNTS_APPLY, 'Give discounts (within the limit)'], [P.DISCOUNTS_APPROVE, 'Approve discounts above the limit'],
     [P.PRICING_WHOLESALE, 'Sell at wholesale prices'], [P.PRICING_OVERRIDE, 'Override a price for one sale'],
+    [P.INVOICES_EDIT, 'Edit invoices (time limit is chosen per person)'],
     [P.QUOTATIONS_CREATE, 'Create and edit own quotations'], [P.QUOTATIONS_VIEW_ALL, 'See everyone\'s quotations'],
     [P.QUOTATIONS_APPROVE, 'Approve quotations'], [P.QUOTATIONS_CONVERT, 'Convert accepted quotations to invoices'], [P.QUOTATIONS_RESERVE, 'Reserve / release stock for a quotation'],
   ] },
@@ -210,5 +212,5 @@ export function checkPermissionGrant({ actor, target, desired }) {
 // Permissions that make an account powerful enough to deserve an audit entry of their own
 export const SENSITIVE_PERMISSIONS = [
   P.EMPLOYEES_MANAGE, P.SETTINGS_MANAGE, P.FEATURES_MANAGE, P.ROLES_MANAGE, P.PROFIT_VIEW, P.STOCK_ADJUST,
-  P.EXPENSES_MANAGE, P.PAYMENTS_COLLECT, P.REPORTS_FINANCIAL, P.BOOKS_ARCHIVE, P.DISCOUNTS_APPROVE, P.CUSTOMERS_EDIT, P.REPORTS_CASHBANK, P.QUOTATIONS_RESERVE, P.PRICING_OVERRIDE, P.QUOTATIONS_APPROVE,
+  P.EXPENSES_MANAGE, P.PAYMENTS_COLLECT, P.REPORTS_FINANCIAL, P.BOOKS_ARCHIVE, P.DISCOUNTS_APPROVE, P.CUSTOMERS_EDIT, P.REPORTS_CASHBANK, P.QUOTATIONS_RESERVE, P.PRICING_OVERRIDE, P.QUOTATIONS_APPROVE, P.INVOICES_EDIT,
 ];

@@ -42,6 +42,7 @@ export const updateEmployeeSchema = z.object({
     permissions: perms.optional(),
     templateId: z.string().max(80).nullable().optional(),
     teamId: z.string().trim().max(40).nullable().optional(),
+    invoiceEditWindow: z.enum(['always', '30m', '6h', '1d', 'same_day']).optional(), // how long after an invoice is made this person may edit it
   }).strict().refine((b) => Object.keys(b).length > 0, 'Nothing to update'),
 });
 

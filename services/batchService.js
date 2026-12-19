@@ -182,6 +182,21 @@ export async function returnToBatches({ allocations, referenceId, reason, userId
   for (const { bookId, q } of sumByBook(allocations)) await bumpInventory(bookId, { onHand: q }, session);
 }
 
+/** Invoice edit: the copies an invoice had taken go back into the batches they came from (logged as an adjustment, not a customer return) */
+export async function restoreAllocations({ allocations, referenceId, reason, userId, session }) {
+  const { inventoryBatches } = getCollections();
+  for (const a of allocations) {
+    const res = await inventoryBatches.updateOne(
+      { _id: a.batchId, $expr: { $lte: [{ $add: ['$quantityRemaining', a.quantity] }, '$quantityReceived'] } },
+      [{ $set: { quantityRemaining: { $add: ['$quantityRemaining', a.quantity] } } }, { $set: { status: 'active' } }],
+      { session },
+    );
+    if (!res.matchedCount) throw new AppError(409, 'Cannot restore stock: batch quantity would exceed what was received', { batchId: String(a.batchId) });
+    await movement({ bookId: a.bookId, batchId: a.batchId, type: 'adjustment', quantityChange: a.quantity, unitCost: a.unitCost, referenceType: 'sale_edit', referenceId, reason, userId, session });
+  }
+  for (const { bookId, q } of sumByBook(allocations)) await bumpInventory(bookId, { onHand: q }, session);
+}
+
 /** Damaged/unsellable return: kept out of sellable stock, tracked separately */
 export async function quarantineDamaged({ allocations, returnId, reason, userId, session }) {
   const now = new Date();

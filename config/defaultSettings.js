@@ -49,6 +49,7 @@ export const defaultSettings = {
     allowNegativeStock: false,
   },
   pos: {
+    allowPriceChange: false, // when off, the POS shows only the set price (no price box on a sale line)
     maxDiscountPercent: 10, // above this, only people with discount-approval permission can finish the sale
   },
 };

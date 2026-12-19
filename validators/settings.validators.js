@@ -18,7 +18,7 @@ export const updateSettingsSchema = z.object({
       enableBarcode: z.boolean(),
       enableQr: z.boolean(),
     }).partial().strict(),
-    pos: z.object({ maxDiscountPercent: z.number().min(0).max(100) }).partial().strict(),
+    pos: z.object({ maxDiscountPercent: z.number().min(0).max(100), allowPriceChange: z.boolean() }).partial().strict(),
     paymentAccounts: z.array(z.object({
       id: z.string().trim().min(6).max(40),
       method: z.enum(['bkash', 'nagad', 'rocket', 'bank']),

@@ -6,6 +6,8 @@ import { escapeRegex, paging, randomToken, sha256 } from '../utils/helpers.js';
 import { dhakaRange } from '../utils/dateRange.js';
 import { fillMrp } from '../utils/mrp.js';
 import { getSettings } from './settingsService.js';
+import { checkInvoiceEdit } from '../config/invoiceEdit.js';
+import { editBlocker } from './saleEditService.js';
 
 /** QR token: raw token goes in the QR URL, only its hash is stored */
 export async function issueToken(invoiceId, { session } = {}) {
@@ -63,8 +65,16 @@ export async function getInvoice(invoiceNumber, user) {
       s.items = filled;
     }
   }
+  // does the Edit button show? (the server checks again when the edit is sent)
+  let edit = { allowed: false };
+  if (hasPermission(user, P.INVOICES_EDIT)) {
+    const gate = checkInvoiceEdit({ user, sale: s });
+    const blocked = gate.ok ? await editBlocker(s) : null;
+    edit = { allowed: gate.ok && !blocked, note: blocked || (gate.ok ? '' : gate.error), until: gate.until || null };
+  }
   return {
     invoice: s,
+    edit,
     customerCode,
     soldBy: s.employeeSnapshot?.username || s.employeeSnapshot?.name || '',
     payments: pays.map(({ idempotencyKey, ...p }) => ({ ...p, accountName: accName.get(String(p.accountId)) || '' })),

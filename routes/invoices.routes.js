@@ -4,9 +4,10 @@ import { P, hasPermission } from '../config/permissions.js';
 import { requireAuth } from '../middleware/auth.js';
 import { authorize } from '../middleware/authorize.js';
 import { validate } from '../middleware/validate.js';
-import { assignCustomerSchema, settlementSchema } from '../validators/schemas.js';
+import { assignCustomerSchema, editInvoiceSchema, settlementSchema } from '../validators/schemas.js';
 import { assignCustomerToInvoice } from '../services/customerService.js';
 import { getInvoice, issueToken, listInvoices, verifyToken } from '../services/invoiceService.js';
+import { editInvoice } from '../services/saleEditService.js';
 import { recordPayment } from '../services/paymentService.js';
 import { withIdempotency } from '../utils/idempotency.js';
 import { scopedKey } from '../utils/helpers.js';
@@ -36,6 +37,11 @@ router.post('/:id/qr-token', authorize(...viewers), h(async (req, res) => {
 // attach a registered customer to a walk-in invoice (authorised + audited)
 router.patch('/:id/customer', authorize(P.PAYMENTS_COLLECT), validate(assignCustomerSchema), h(async (req, res) => {
   res.json(await assignCustomerToInvoice({ invoiceId: toObjectId(req.params.id), ...req.body, user: req.user }));
+}));
+
+// edit an invoice in place (permission + per-person time window are both checked inside the service)
+router.patch('/:id/edit', authorize(P.INVOICES_EDIT), validate(editInvoiceSchema), h(async (req, res) => {
+  res.json({ invoice: await editInvoice({ invoiceId: toObjectId(req.params.id), user: req.user, body: req.body }) });
 }));
 
 // customer due settlement (partial or full)
