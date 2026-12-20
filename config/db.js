@@ -6,7 +6,7 @@ export const COLLECTION_NAMES = [
   'warehouses', 'inventory', 'stockMovements', 'suppliers', 'purchases',
   'orders', 'sales', 'payments', 'invoiceCounters', 'invoiceAccessTokens',
   'expenses', 'financialTransactions', 'accounts', 'returns', 'settings', 'auditLogs',
-  'translators', 'supplierPayments', 'supportRequests', 'inventoryBatches', 'damagedStock', 'roleTemplates', 'quotations', 'banners', 'editors', 'employeeSessions', 'loginAttempts', 'productionJobs', 'historicalSales', 'migrationImports',
+  'translators', 'supplierPayments', 'supplierBills', 'supportRequests', 'inventoryBatches', 'damagedStock', 'roleTemplates', 'quotations', 'banners', 'editors', 'employeeSessions', 'loginAttempts', 'productionJobs', 'historicalSales', 'migrationImports',
 ];
 
 let client;

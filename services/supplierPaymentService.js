@@ -24,25 +24,82 @@ async function names(ids) {
   return new Map(rows.map((u) => [String(u._id), u.name]));
 }
 
+/**
+ * The vendor's bills as the payment page needs them: every manual bill with what is paid / waived / still due,
+ * the opening balance as a bill of its own, and whatever is left over (purchases, production work, advances) as "general".
+ */
+export async function vendorLedger(supplierId, { session } = {}) {
+  const { supplierBills, supplierPayments } = getCollections();
+  const [[supplier], bills, pays] = await Promise.all([
+    supplierBalances({ supplierId }),
+    supplierBills.find({ supplierId }, { session }).sort({ billDate: 1, createdAt: 1 }).toArray(),
+    supplierPayments.aggregate([{ $match: { supplierId } }, { $group: { _id: { billId: '$billId', kind: '$billKind' }, paid: { $sum: '$amount' }, discount: { $sum: { $ifNull: ['$discount', 0] } } } }], { session }).toArray(),
+  ]);
+  if (!supplier) throw new AppError(404, 'Supplier not found');
+  const byBill = new Map(pays.filter((x) => x._id.billId).map((x) => [String(x._id.billId), x]));
+  const op = pays.filter((x) => x._id.kind === 'opening').reduce((t, x) => ({ paid: t.paid + x.paid, discount: t.discount + x.discount }), { paid: 0, discount: 0 });
+  const rows = bills.map((bl) => {
+    const x = byBill.get(String(bl._id));
+    const paid = round2(x?.paid || 0), discount = round2(x?.discount || 0), due = round2(bl.amount - paid - discount);
+    return { ...bl, paid, discount, due, status: due <= 0 ? 'paid' : paid + discount > 0 ? 'partial' : 'unpaid' };
+  });
+  const opening = { amount: round2(supplier.openingBalance || 0), paid: round2(op.paid), discount: round2(op.discount) };
+  opening.due = round2(opening.amount - opening.paid - opening.discount);
+  const openDue = rows.reduce((t, r) => t + Math.max(0, r.due), 0) + Math.max(0, opening.due);
+  return { supplier, bills: rows, opening, general: { due: Math.max(0, round2(supplier.outstanding - openDue)) }, outstanding: supplier.outstanding };
+}
+
 export async function addSupplierPayment({ user, body }) {
-  const { supplierPayments, suppliers } = getCollections();
+  const { supplierPayments, suppliers, supplierBills } = getCollections();
+  const amount = round2(body.amount || 0);
+  const discount = round2(body.discount || 0);
+
+  // a new bill with nothing paid yet: just record the bill (it can be paid any time later)
+  if (body.newBill && !(amount > 0) && !(discount > 0)) {
+    const supplier = await suppliers.findOne({ _id: body.supplierId });
+    if (!supplier) throw new AppError(404, 'Supplier not found');
+    if (!(body.newBill.amount > 0)) throw new AppError(400, 'Enter the bill amount');
+    const bill = await createBill({ supplier, newBill: body.newBill, user, note: body.note });
+    return { payment: null, bill, duplicate: false };
+  }
+
   const key = scopedKey(user, body.requestId);
   const { doc, duplicate } = await withIdempotency(supplierPayments, key, () => runInTransaction(async (session) => {
     const supplier = await suppliers.findOne({ _id: body.supplierId }, { session });
     if (!supplier) throw new AppError(404, 'Supplier not found');
-    const amount = round2(body.amount || 0);
-    const discount = round2(body.discount || 0);
     if (!(amount > 0) && !(discount > 0)) throw new AppError(400, 'Enter the amount paid or a discount');
     const method = body.method || 'cash';
     if (amount > 0 && method !== 'cash' && !String(body.reference || '').trim()) throw new AppError(400, 'A transaction reference is required for non-cash payments');
+
+    // what is this payment for?
+    let bill = null; let billKind = 'general'; let billNumber = body.billNumber || ''; let billDate = body.billDate || null; let billAmount = null; let billDueBefore = null;
+    if (body.newBill) {
+      if (!(body.newBill.amount > 0)) throw new AppError(400, 'Enter the bill amount');
+      bill = await createBill({ supplier, newBill: body.newBill, user, session });
+      billKind = 'bill'; billDueBefore = bill.amount;
+    } else if (body.billId) {
+      const led = await vendorLedger(supplier._id, { session });
+      bill = led.bills.find((x) => String(x._id) === String(body.billId));
+      if (!bill) throw new AppError(404, 'Bill not found for this supplier');
+      billKind = 'bill'; billDueBefore = bill.due;
+    } else if (body.target === 'opening') {
+      const led = await vendorLedger(supplier._id, { session });
+      billKind = 'opening'; billNumber = 'Opening balance'; billAmount = led.opening.amount; billDueBefore = led.opening.due;
+    }
+    if (bill) { billNumber = bill.billNumber; billDate = bill.billDate; billAmount = bill.amount; }
+    if (billKind !== 'general' && round2(amount + discount) > billDueBefore) {
+      throw new AppError(400, `This is more than what is due on ${billNumber} (${billDueBefore}). Pay at most ${billDueBefore}, or choose another bill.`);
+    }
+
     const [bal] = await supplierBalances({ supplierId: supplier._id });
-    const dueBefore = bal.outstanding;
+    const dueBefore = round2(bal.outstanding + (body.newBill ? bill.amount : 0)); // a bill made a moment ago is not in the stored balance yet
     const account = amount > 0 ? await resolveAccount(method, body.accountId, { session }) : null;
     const { number } = await nextNumber('supplier-payment', VENDOR_PAYMENT_PREFIX, { session });
     const now = new Date();
     const d = {
       paymentNumber: number, supplierId: supplier._id, supplierName: supplier.name,
-      billNumber: body.billNumber || '', billDate: body.billDate || null, purchaseId: null, jobId: null, lineId: null,
+      billId: bill?._id ?? null, billKind, billNumber, billDate, billAmount, billDueBefore, billDueAfter: billDueBefore == null ? null : settle(billDueBefore, amount, discount),
+      purchaseId: null, jobId: null, lineId: null,
       amount, discount, method: amount > 0 ? method : 'discount', accountId: account?._id ?? null, reference: body.reference || '', note: body.note || '',
       dueBefore, dueAfter: settle(dueBefore, amount, discount),
       paidBy: user._id, paidAt: now, createdAt: now, ...(key && { idempotencyKey: key }), // paidAt = the day it is saved
@@ -50,10 +107,27 @@ export async function addSupplierPayment({ user, body }) {
     const { insertedId } = await supplierPayments.insertOne(d, { session });
     d._id = insertedId;
     if (amount > 0) await recordMoney({ accountId: account._id, direction: 'out', amount, transactionType: 'supplier_payment', referenceType: 'supplierPayment', referenceId: insertedId, userId: user._id, session });
-    await logAudit({ actorId: user._id, action: 'supplier_payment.added', entityType: 'supplier_payment', entityId: insertedId, after: { number, supplier: supplier.name, amount, discount, billNumber: d.billNumber } }, { session });
+    await logAudit({ actorId: user._id, action: 'supplier_payment.added', entityType: 'supplier_payment', entityId: insertedId, after: { number, supplier: supplier.name, amount, discount, bill: billNumber } }, { session });
     return d;
   }));
-  return { payment: doc, duplicate };
+  return { payment: doc, bill: null, duplicate };
+}
+
+/** A vendor bill entered by hand (the vendor's own memo number + amount). Each bill number is used once per vendor. */
+async function createBill({ supplier, newBill, user, note, session }) {
+  const { supplierBills } = getCollections();
+  const billNumber = String(newBill.billNumber).trim();
+  const now = new Date();
+  const doc = { supplierId: supplier._id, billNumber, billKey: billNumber.toLowerCase(), billDate: newBill.billDate || now, amount: round2(newBill.amount), note: note || '', createdAt: now, createdBy: user._id };
+  try {
+    const { insertedId } = await supplierBills.insertOne(doc, { session });
+    doc._id = insertedId;
+  } catch (e) {
+    if (e.code === 11000) throw new AppError(409, `Bill ${billNumber} is already saved for ${supplier.name}. Choose it from the list to pay it.`);
+    throw e;
+  }
+  await logAudit({ actorId: user._id, action: 'supplier_bill.added', entityType: 'supplier_bill', entityId: doc._id, after: { supplier: supplier.name, billNumber, amount: doc.amount } }, { session });
+  return doc;
 }
 
 export async function listSupplierPayments(q) {
@@ -97,12 +171,12 @@ export async function getSupplierPayment(id) {
 /** A supplier's page: totals, the bills behind them, and every payment (newest first, each with its own date and time) */
 export async function getSupplierDetail(id) {
   const { purchases, supplierPayments } = getCollections();
-  const [supplier] = await supplierBalances({ supplierId: id });
-  if (!supplier) throw new AppError(404, 'Supplier not found');
+  const ledger = await vendorLedger(id);
+  const supplier = ledger.supplier;
   const [bills, pays] = await Promise.all([
     purchases.find({ supplierId: id, status: { $ne: 'cancelled' } }, { projection: { purchaseNumber: 1, createdAt: 1, status: 1, totalCost: 1 } }).sort({ createdAt: -1 }).limit(200).toArray(),
     supplierPayments.find({ supplierId: id }).sort({ paidAt: -1 }).limit(300).toArray(),
   ]);
   const by = await names(pays.map((p) => p.paidBy));
-  return { supplier, bills, payments: pays.map((p) => ({ ...p, createdByName: by.get(String(p.paidBy)) || '' })) };
+  return { supplier, bills, vendorBills: ledger.bills, opening: ledger.opening, generalDue: ledger.general.due, payments: pays.map((p) => ({ ...p, createdByName: by.get(String(p.paidBy)) || '' })) };
 }

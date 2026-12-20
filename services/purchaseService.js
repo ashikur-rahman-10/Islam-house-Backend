@@ -151,25 +151,27 @@ export async function listPurchases(q) {
  * Pass { supplierId } to get one supplier only.
  */
 export async function supplierBalances({ supplierId } = {}) {
-  const { suppliers, purchases, supplierPayments, productionJobs } = getCollections();
+  const { suppliers, purchases, supplierPayments, productionJobs, supplierBills } = getCollections();
   const one = supplierId ? { supplierId } : {};
-  const [list, bought, paid, jobs] = await Promise.all([
+  const [list, bought, paid, jobs, manual] = await Promise.all([
     suppliers.find(supplierId ? { _id: supplierId } : {}).sort({ name: 1 }).toArray(),
     purchases.aggregate([{ $match: { status: 'received', ...one } }, { $group: { _id: '$supplierId', total: { $sum: '$totalCost' }, bills: { $sum: 1 } } }]).toArray(),
     supplierPayments.aggregate([{ $match: one }, { $group: { _id: '$supplierId', total: { $sum: '$amount' }, discount: { $sum: { $ifNull: ['$discount', 0] } }, count: { $sum: 1 }, last: { $max: '$paidAt' } } }]).toArray(),
     productionJobs.aggregate([{ $match: { status: { $ne: 'cancelled' } } }, { $unwind: '$lines' }, ...(supplierId ? [{ $match: { 'lines.vendorId': supplierId } }] : []), { $group: { _id: '$lines.vendorId', total: { $sum: '$lines.amount' }, bills: { $sum: 1 } } }]).toArray(),
+    supplierBills.aggregate([{ $match: one }, { $group: { _id: '$supplierId', total: { $sum: '$amount' }, bills: { $sum: 1 } } }]).toArray(),
   ]);
+  const m = new Map(manual.map((x) => [String(x._id), x]));
   const b = new Map(bought.map((x) => [String(x._id), x]));
   const p = new Map(paid.map((x) => [String(x._id), x]));
   const j = new Map(jobs.map((x) => [String(x._id), x]));
   return list.map((s) => {
     const k = String(s._id);
-    const purchased = round2((b.get(k)?.total || 0) + (j.get(k)?.total || 0));
+    const purchased = round2((b.get(k)?.total || 0) + (j.get(k)?.total || 0) + (m.get(k)?.total || 0)); // purchases + production work + bills entered on the vendor payment page
     const discount = round2(p.get(k)?.discount || 0);
     const outstanding = round2((s.openingBalance || 0) + purchased - (p.get(k)?.total || 0) - discount);
     return {
       ...s, purchased, productionCost: round2(j.get(k)?.total || 0), paid: p.get(k)?.total || 0, discount, outstanding, owed: Math.max(0, outstanding), advance: Math.max(0, -outstanding),
-      billCount: (b.get(k)?.bills || 0) + (j.get(k)?.bills || 0), paymentCount: p.get(k)?.count || 0, lastPaymentAt: p.get(k)?.last || null,
+      manualBillsTotal: round2(m.get(k)?.total || 0), billCount: (b.get(k)?.bills || 0) + (j.get(k)?.bills || 0) + (m.get(k)?.bills || 0), paymentCount: p.get(k)?.count || 0, lastPaymentAt: p.get(k)?.last || null,
     };
   });
 }

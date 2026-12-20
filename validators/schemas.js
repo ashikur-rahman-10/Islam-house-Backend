@@ -74,13 +74,17 @@ export const supplierPaymentCreateSchema = z.object({
   body: z.object({
     requestId: z.string().trim().min(8).max(100),
     supplierId: oid,
-    billNumber: text(60).optional(), // the vendor's own memo / bill number
+    // WHAT this payment is for (exactly one): an existing vendor bill, the opening balance, a brand-new bill, or "general" (not tied to a bill)
+    billId: oid.optional(),
+    target: z.enum(['opening', 'general']).optional(),
+    newBill: z.object({ billNumber: text(60).min(1), amount: money, billDate: z.coerce.date().optional() }).strict().optional(),
+    billNumber: text(60).optional(), // the vendor's own memo / bill number (general payments only)
     billDate: z.coerce.date().optional(),
     amount: money.optional(), // money paid now
     discount: money.optional(), // part of the bill the vendor agreed to waive (negotiated), no money moves
     method: methods.optional(), accountId: oid.optional(), reference: text(100).optional(),
     note: text(500).optional(),
-  }).strict(),
+  }).strict().refine((b) => [b.billId, b.target, b.newBill].filter(Boolean).length <= 1, { message: 'Choose one thing to pay: a bill, the opening balance, a new bill or a general payment' }),
 });
 
 export const adjustmentSchema = z.object({

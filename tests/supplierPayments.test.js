@@ -25,3 +25,11 @@ test('supplier permissions exist, are assignable, and sit in their own group', (
   assert.equal(hasPermission({ role: 'sales_executive' }, P.SUPPLIERS_VIEW), false);
   assert.equal(hasPermission({ role: 'warehouse_manager' }, P.SUPPLIER_PAYMENTS_ADD), false);
 });
+
+test('bill 6867 of 20,060: pay 10,000 and waive 60, 10,000 stays due on that bill; later it can be paid', () => {
+  const afterFirst = settle(20060, 10000, 60);
+  assert.equal(afterFirst, 10000);
+  assert.equal(settle(afterFirst, 4000, 0), 6000); // part payment of what is left
+  assert.equal(settle(6000, 6000, 0), 0); // settled in full
+  assert.equal(settle(12000, 12000, 0), 0); // the opening balance, paid in full
+});
