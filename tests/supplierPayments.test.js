@@ -12,7 +12,7 @@ test('vendor payment: paid money and the waived discount both reduce what we owe
 });
 
 test('vendor payments are numbered differently from customer payments', () => {
-  assert.equal(VENDOR_PAYMENT_PREFIX, 'VPAY');
+  assert.equal(VENDOR_PAYMENT_PREFIX, 'SPAY');
 });
 
 test('supplier permissions exist, are assignable, and sit in their own group', () => {

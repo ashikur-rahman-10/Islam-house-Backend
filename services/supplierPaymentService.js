@@ -10,8 +10,9 @@ import { recordMoney, resolveAccount } from './accountService.js';
 import { logAudit } from './auditService.js';
 import { supplierBalances } from './purchaseService.js';
 
-// Vendor payments are numbered VPAY-26-001 so nobody mixes them up with customer payments (PAY-26-001).
-export const VENDOR_PAYMENT_PREFIX = 'VPAY';
+// Vendor payments are numbered SPAY-26-001 (customer payments are PAY-26-001). The counter never restarts:
+// after SPAY-26-150 the first payment of 2027 is SPAY-27-151.
+export const VENDOR_PAYMENT_PREFIX = 'SPAY';
 
 /** What one vendor payment does to the amount we owe: money paid plus the waived discount both reduce it */
 export const settle = (due, amount, discount) => round2(due - (Number(amount) || 0) - (Number(discount) || 0)) + 0; // + 0 turns -0 into 0

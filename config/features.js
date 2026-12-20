@@ -14,6 +14,10 @@ export const FEATURES = {
     description: 'Profit trend, best/slow-moving items, sales by creator/publisher/category/employee, due aging, account reconciliation.',
     gates: 'GET /api/reports/trend, books-performance, dimension, aging, reconciliation',
   },
+  purchases: {
+    label: 'Purchases (stock in)', default: false, requires: [],
+    description: 'The purchase order page: create purchases from a supplier, receive stock into batches, cancel. Off for now: Suppliers and vendor payments keep working without it.', gates: '/api/purchases (orders, receive, cancel)',
+  },
   quotations: {
     label: 'Quotations', default: false, requires: [],
     description: 'Create, approve, print and convert price quotations. No stock is touched until a quotation becomes an invoice.', gates: '/api/quotations',
