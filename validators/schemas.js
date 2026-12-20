@@ -70,6 +70,19 @@ export const supplierPaymentSchema = z.object({
   body: z.object({ supplierId: oid, purchaseId: oid.optional(), amount: positive, method: methods, accountId: oid.optional(), reference: text(100).optional() }).strict(),
 });
 
+export const supplierPaymentCreateSchema = z.object({
+  body: z.object({
+    requestId: z.string().trim().min(8).max(100),
+    supplierId: oid,
+    billNumber: text(60).optional(), // the vendor's own memo / bill number
+    billDate: z.coerce.date().optional(),
+    amount: money.optional(), // money paid now
+    discount: money.optional(), // part of the bill the vendor agreed to waive (negotiated), no money moves
+    method: methods.optional(), accountId: oid.optional(), reference: text(100).optional(),
+    note: text(500).optional(),
+  }).strict(),
+});
+
 export const adjustmentSchema = z.object({
   body: z.object({
     bookId: oid, type: z.enum(['adjustment', 'damage', 'opening', 'gift']),

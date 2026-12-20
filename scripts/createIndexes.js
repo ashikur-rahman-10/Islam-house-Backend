@@ -58,6 +58,8 @@ const INDEXES = [
   // idempotency keys: one record per (user, requestId)
   ...['sales', 'payments', 'orders', 'purchases', 'returns', 'expenses'].map((c) => [c, { idempotencyKey: 1 }, { unique: true, partialFilterExpression: str('idempotencyKey'), name: 'uniq_idempotencyKey' }]),
   ['supplierPayments', { supplierId: 1, paidAt: -1 }, { name: 'supplier_paidAt' }],
+  ['supplierPayments', { paidAt: -1 }, { name: 'paidAt' }],
+  ['supplierPayments', { idempotencyKey: 1 }, { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } }, name: 'uniq_supplierPayment_idem' }],
   ['supplierPayments', { paymentNumber: 1 }, { unique: true, name: 'uniq_paymentNumber' }],
   ['payments', { orderId: 1 }, { name: 'orderId' }],
   ['sales', { customerId: 1, finalizedAt: -1 }, { name: 'customer_finalizedAt' }],

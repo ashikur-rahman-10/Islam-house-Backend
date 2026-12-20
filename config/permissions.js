@@ -62,6 +62,11 @@ export const P = {
   REPORTS_CASHBANK: 'reports.cashBank',
   INVOICES_EDIT: 'invoices.edit',
   EXPENSE_CATEGORIES: 'expenses.categories',
+  SUPPLIERS_VIEW: 'suppliers.view',
+  SUPPLIERS_ADD: 'suppliers.add',
+  SUPPLIERS_EDIT: 'suppliers.edit',
+  SUPPLIER_PAYMENTS_VIEW: 'supplierPayments.view',
+  SUPPLIER_PAYMENTS_ADD: 'supplierPayments.add',
 };
 
 const ALL = '*';
@@ -74,6 +79,7 @@ export const ROLE_PERMISSIONS = {
     P.SALES_VIEW_ALL, P.SALES_VIEW_OWN,
     P.PAYMENTS_COLLECT, P.PAYMENTS_VIEW,
     P.EXPENSES_MANAGE, P.EXPENSES_VIEW, P.EXPENSE_CATEGORIES, P.PROFIT_VIEW,
+    P.SUPPLIERS_VIEW, P.SUPPLIERS_ADD, P.SUPPLIERS_EDIT, P.SUPPLIER_PAYMENTS_VIEW, P.SUPPLIER_PAYMENTS_ADD,
     P.STOCK_VIEW, P.STOCK_ADJUST, P.PURCHASES_MANAGE, P.ORDERS_MANAGE,
     P.REPORTS_SALES, P.REPORTS_FINANCIAL, P.REPORTS_INVENTORY,
     P.AUDIT_VIEW, P.BOOKS_ARCHIVE, P.CUSTOMERS_EDIT, P.DISCOUNTS_APPLY, P.DISCOUNTS_APPROVE,
@@ -88,6 +94,7 @@ export const ROLE_PERMISSIONS = {
     P.CUSTOMERS_EDIT, P.DISCOUNTS_APPLY,
     P.QUOTATIONS_CREATE, P.QUOTATIONS_VIEW_ALL, P.QUOTATIONS_APPROVE, P.QUOTATIONS_CONVERT, P.QUOTATIONS_RESERVE,
     P.AUDIT_VIEW_LIMITED,
+    P.SUPPLIERS_VIEW, P.SUPPLIERS_ADD, P.SUPPLIER_PAYMENTS_VIEW, P.SUPPLIER_PAYMENTS_ADD,
   ],
   // POS counter. Returns/refunds and collecting other people's payments need payments.collect, which Super Admin can grant per person.
   [ROLES.CASHIER]: [
@@ -106,11 +113,12 @@ export const ROLE_PERMISSIONS = {
     P.BOOKS_VIEW, P.SALES_VIEW_ALL,
     P.PAYMENTS_COLLECT, P.PAYMENTS_VIEW,
     P.EXPENSES_MANAGE, P.EXPENSES_VIEW, P.PROFIT_VIEW,
+    P.SUPPLIERS_VIEW, P.SUPPLIER_PAYMENTS_VIEW, P.SUPPLIER_PAYMENTS_ADD,
     P.STOCK_VIEW, P.REPORTS_SALES, P.REPORTS_FINANCIAL, P.REPORTS_CASHBANK,
     P.AUDIT_VIEW_LIMITED,
   ],
   [ROLES.WAREHOUSE_MANAGER]: [
-    P.BOOKS_VIEW, P.STOCK_VIEW, P.STOCK_ADJUST,
+    P.BOOKS_VIEW, P.STOCK_VIEW, P.STOCK_ADJUST, P.SUPPLIERS_VIEW,
     P.PURCHASES_MANAGE, P.REPORTS_INVENTORY,
     P.AUDIT_VIEW_LIMITED,
   ],
@@ -151,6 +159,10 @@ export const PERMISSION_CATALOG = [
     [P.INVOICES_EDIT, 'Edit invoices (time limit is chosen per person)'],
     [P.QUOTATIONS_CREATE, 'Create and edit own quotations'], [P.QUOTATIONS_VIEW_ALL, 'See everyone\'s quotations'],
     [P.QUOTATIONS_APPROVE, 'Approve quotations'], [P.QUOTATIONS_CONVERT, 'Convert accepted quotations to invoices'], [P.QUOTATIONS_RESERVE, 'Reserve / release stock for a quotation'],
+  ] },
+  { id: 'suppliers', label: 'Suppliers & vendor payments', permissions: [
+    [P.SUPPLIERS_VIEW, 'View suppliers and their payment history'], [P.SUPPLIERS_ADD, 'Add new suppliers'], [P.SUPPLIERS_EDIT, 'Edit supplier name and details'],
+    [P.SUPPLIER_PAYMENTS_ADD, 'Add vendor payments (with discount)'], [P.SUPPLIER_PAYMENTS_VIEW, 'View and print vendor payment history'],
   ] },
   { id: 'customers', label: 'Customers', permissions: [[P.CUSTOMERS_EDIT, 'Edit customer profiles']] },
   { id: 'payments', label: 'Payments & expenses', permissions: [
@@ -218,5 +230,5 @@ export function checkPermissionGrant({ actor, target, desired }) {
 // Permissions that make an account powerful enough to deserve an audit entry of their own
 export const SENSITIVE_PERMISSIONS = [
   P.EMPLOYEES_MANAGE, P.SETTINGS_MANAGE, P.FEATURES_MANAGE, P.ROLES_MANAGE, P.PROFIT_VIEW, P.STOCK_ADJUST,
-  P.EXPENSES_MANAGE, P.PAYMENTS_COLLECT, P.REPORTS_FINANCIAL, P.BOOKS_ARCHIVE, P.DISCOUNTS_APPROVE, P.CUSTOMERS_EDIT, P.REPORTS_CASHBANK, P.QUOTATIONS_RESERVE, P.PRICING_OVERRIDE, P.QUOTATIONS_APPROVE, P.INVOICES_EDIT, P.EXPENSE_CATEGORIES,
+  P.EXPENSES_MANAGE, P.PAYMENTS_COLLECT, P.REPORTS_FINANCIAL, P.BOOKS_ARCHIVE, P.DISCOUNTS_APPROVE, P.CUSTOMERS_EDIT, P.REPORTS_CASHBANK, P.QUOTATIONS_RESERVE, P.PRICING_OVERRIDE, P.QUOTATIONS_APPROVE, P.INVOICES_EDIT, P.EXPENSE_CATEGORIES, P.SUPPLIER_PAYMENTS_ADD, P.SUPPLIERS_EDIT,
 ];

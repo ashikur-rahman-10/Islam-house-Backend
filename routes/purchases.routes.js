@@ -23,7 +23,7 @@ router.post('/', authorize(P.PURCHASES_MANAGE), validate(purchaseSchema), h(asyn
 }));
 
 // supplier payments (must be declared before /:id routes)
-router.post('/supplier-payments', authorize(P.PURCHASES_MANAGE, P.PAYMENTS_COLLECT), validate(supplierPaymentSchema), h(async (req, res) => {
+router.post('/supplier-payments', authorize(P.SUPPLIER_PAYMENTS_ADD), validate(supplierPaymentSchema), h(async (req, res) => {
   res.status(201).json(await svc.paySupplier({ user: req.user, body: req.body }));
 }));
 

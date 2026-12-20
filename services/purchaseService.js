@@ -146,24 +146,30 @@ export async function listPurchases(q) {
 }
 
 /**
- * outstanding = opening balance + received purchases + production-job costs billed by that vendor - everything paid to them.
+ * outstanding = opening balance + received purchases + production-job costs billed by that vendor - money paid - discounts the vendor agreed to waive.
  * A NEGATIVE outstanding means we paid them in advance (they owe us goods or money): it is kept visible as `advance`, never hidden.
+ * Pass { supplierId } to get one supplier only.
  */
-export async function supplierBalances() {
+export async function supplierBalances({ supplierId } = {}) {
   const { suppliers, purchases, supplierPayments, productionJobs } = getCollections();
+  const one = supplierId ? { supplierId } : {};
   const [list, bought, paid, jobs] = await Promise.all([
-    suppliers.find({}).sort({ name: 1 }).toArray(),
-    purchases.aggregate([{ $match: { status: 'received' } }, { $group: { _id: '$supplierId', total: { $sum: '$totalCost' } } }]).toArray(),
-    supplierPayments.aggregate([{ $group: { _id: '$supplierId', total: { $sum: '$amount' } } }]).toArray(),
-    productionJobs.aggregate([{ $match: { status: { $ne: 'cancelled' } } }, { $unwind: '$lines' }, { $group: { _id: '$lines.vendorId', total: { $sum: '$lines.amount' } } }]).toArray(),
+    suppliers.find(supplierId ? { _id: supplierId } : {}).sort({ name: 1 }).toArray(),
+    purchases.aggregate([{ $match: { status: 'received', ...one } }, { $group: { _id: '$supplierId', total: { $sum: '$totalCost' }, bills: { $sum: 1 } } }]).toArray(),
+    supplierPayments.aggregate([{ $match: one }, { $group: { _id: '$supplierId', total: { $sum: '$amount' }, discount: { $sum: { $ifNull: ['$discount', 0] } }, count: { $sum: 1 }, last: { $max: '$paidAt' } } }]).toArray(),
+    productionJobs.aggregate([{ $match: { status: { $ne: 'cancelled' } } }, { $unwind: '$lines' }, ...(supplierId ? [{ $match: { 'lines.vendorId': supplierId } }] : []), { $group: { _id: '$lines.vendorId', total: { $sum: '$lines.amount' }, bills: { $sum: 1 } } }]).toArray(),
   ]);
-  const b = new Map(bought.map((x) => [String(x._id), x.total]));
-  const p = new Map(paid.map((x) => [String(x._id), x.total]));
-  const j = new Map(jobs.map((x) => [String(x._id), x.total]));
+  const b = new Map(bought.map((x) => [String(x._id), x]));
+  const p = new Map(paid.map((x) => [String(x._id), x]));
+  const j = new Map(jobs.map((x) => [String(x._id), x]));
   return list.map((s) => {
     const k = String(s._id);
-    const purchased = round2((b.get(k) || 0) + (j.get(k) || 0));
-    const outstanding = round2((s.openingBalance || 0) + purchased - (p.get(k) || 0));
-    return { ...s, purchased, productionCost: round2(j.get(k) || 0), paid: p.get(k) || 0, outstanding, owed: Math.max(0, outstanding), advance: Math.max(0, -outstanding) };
+    const purchased = round2((b.get(k)?.total || 0) + (j.get(k)?.total || 0));
+    const discount = round2(p.get(k)?.discount || 0);
+    const outstanding = round2((s.openingBalance || 0) + purchased - (p.get(k)?.total || 0) - discount);
+    return {
+      ...s, purchased, productionCost: round2(j.get(k)?.total || 0), paid: p.get(k)?.total || 0, discount, outstanding, owed: Math.max(0, outstanding), advance: Math.max(0, -outstanding),
+      billCount: (b.get(k)?.bills || 0) + (j.get(k)?.bills || 0), paymentCount: p.get(k)?.count || 0, lastPaymentAt: p.get(k)?.last || null,
+    };
   });
 }
