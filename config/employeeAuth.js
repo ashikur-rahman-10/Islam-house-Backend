@@ -42,7 +42,7 @@ export const employeeSnapshot = (u) => (u ? { employeeId: u._id, name: u.name, u
 // What the API shows about an employee. NEVER includes passwordHash, tokenVersion or anything secret.
 export const toEmployeeView = (u) => ({
   _id: u._id, name: u.name, username: u.username || null, email: u.email || '', phone: u.phone || '', role: u.role,
-  permissions: u.permissions || [], deniedPermissions: u.deniedPermissions || [], templateId: u.templateId || null, teamId: u.teamId || null, invoiceEditWindow: u.invoiceEditWindow || null,
+  permissions: u.permissions || [], deniedPermissions: u.deniedPermissions || [], templateId: u.templateId || null, teamId: u.teamId || null, invoiceEditWindow: u.invoiceEditWindow || null, dashboardCards: Array.isArray(u.dashboardCards) ? u.dashboardCards : null,
   status: u.status, isActive: u.status === 'active', hasPasswordLogin: !!u.passwordHash, loginMethod: u.passwordHash ? 'username' : 'firebase',
   mustChangePassword: !!u.mustChangePassword, createdAt: u.createdAt, createdBy: u.createdBy || null,
   lastLoginAt: u.lastLoginAt || null, lastActivityAt: u.lastActivityAt || null, passwordChangedAt: u.passwordChangedAt || null,

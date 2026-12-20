@@ -61,6 +61,7 @@ export const P = {
   REPORTS_TEAM_SALES: 'reports.teamSales',
   REPORTS_CASHBANK: 'reports.cashBank',
   INVOICES_EDIT: 'invoices.edit',
+  EXPENSE_CATEGORIES: 'expenses.categories',
 };
 
 const ALL = '*';
@@ -72,7 +73,7 @@ export const ROLE_PERMISSIONS = {
     P.BOOKS_VIEW, P.BOOKS_MANAGE, P.POS_SELL,
     P.SALES_VIEW_ALL, P.SALES_VIEW_OWN,
     P.PAYMENTS_COLLECT, P.PAYMENTS_VIEW,
-    P.EXPENSES_MANAGE, P.EXPENSES_VIEW, P.PROFIT_VIEW,
+    P.EXPENSES_MANAGE, P.EXPENSES_VIEW, P.EXPENSE_CATEGORIES, P.PROFIT_VIEW,
     P.STOCK_VIEW, P.STOCK_ADJUST, P.PURCHASES_MANAGE, P.ORDERS_MANAGE,
     P.REPORTS_SALES, P.REPORTS_FINANCIAL, P.REPORTS_INVENTORY,
     P.AUDIT_VIEW, P.BOOKS_ARCHIVE, P.CUSTOMERS_EDIT, P.DISCOUNTS_APPLY, P.DISCOUNTS_APPROVE,
@@ -146,7 +147,7 @@ export const PERMISSION_CATALOG = [
   { id: 'sales', label: 'Sales, POS & orders', permissions: [
     [P.POS_SELL, 'Use POS'], [P.SALES_VIEW_OWN, 'View own sales'], [P.SALES_VIEW_ALL, 'View all sales'], [P.ORDERS_MANAGE, 'Manage online orders'],
     [P.DISCOUNTS_APPLY, 'Give discounts (within the limit)'], [P.DISCOUNTS_APPROVE, 'Approve discounts above the limit'],
-    [P.PRICING_WHOLESALE, 'Sell at wholesale prices'], [P.PRICING_OVERRIDE, 'Override a price for one sale'],
+    [P.PRICING_WHOLESALE, 'Sell at wholesale prices'], [P.PRICING_OVERRIDE, 'Change a price on a POS sale (also needs Settings → "Allow changing a price")'],
     [P.INVOICES_EDIT, 'Edit invoices (time limit is chosen per person)'],
     [P.QUOTATIONS_CREATE, 'Create and edit own quotations'], [P.QUOTATIONS_VIEW_ALL, 'See everyone\'s quotations'],
     [P.QUOTATIONS_APPROVE, 'Approve quotations'], [P.QUOTATIONS_CONVERT, 'Convert accepted quotations to invoices'], [P.QUOTATIONS_RESERVE, 'Reserve / release stock for a quotation'],
@@ -154,7 +155,7 @@ export const PERMISSION_CATALOG = [
   { id: 'customers', label: 'Customers', permissions: [[P.CUSTOMERS_EDIT, 'Edit customer profiles']] },
   { id: 'payments', label: 'Payments & expenses', permissions: [
     [P.PAYMENTS_COLLECT, 'Collect any payment'], [P.PAYMENTS_COLLECT_OWN, 'Collect payments on own sales'], [P.PAYMENTS_VIEW, 'View payments and accounts'],
-    [P.EXPENSES_VIEW, 'View expenses'], [P.EXPENSES_MANAGE, 'Record / edit expenses'],
+    [P.EXPENSES_VIEW, 'View expenses'], [P.EXPENSES_MANAGE, 'Record and void expenses'], [P.EXPENSE_CATEGORIES, 'Add new expense categories'],
   ] },
   { id: 'reports', label: 'Reports', permissions: [
     [P.REPORTS_OWN_SALES, 'Own sales report'], [P.REPORTS_TEAM_SALES, 'Team sales reports'], [P.REPORTS_SALES, 'All-employee sales reports'], [P.REPORTS_CASHBANK, 'See cash and bank balances'], [P.REPORTS_FINANCIAL, 'Financial reports'],
@@ -171,9 +172,14 @@ export const ALL_ASSIGNABLE = PERMISSION_CATALOG.flatMap((g) => g.permissions.ma
 // Only a Super Admin may hold/grant these, however the request is built.
 export const SUPER_ONLY_PERMISSIONS = [P.FEATURES_MANAGE, P.ROLES_MANAGE, P.EMPLOYEES_MANAGE, P.SETTINGS_MANAGE];
 
-export const BUILT_IN_TEMPLATES = Object.entries(ROLE_PERMISSIONS)
-  .filter(([role]) => ![ROLES.SUPER_ADMIN, ROLES.CUSTOMER].includes(role))
-  .map(([role, perms]) => ({ id: `builtin:${role}`, name: role.replace(/_/g, ' '), builtIn: true, role, permissions: perms.filter((p) => ALL_ASSIGNABLE.includes(p)) }));
+// Presets shown in the permission editor: exactly these four. (Super Admin = every permission, so only a Super Admin can apply it in full.)
+const PRESET_ROLES = [
+  [ROLES.SUPER_ADMIN, 'Super Admin'], [ROLES.ADMIN, 'Admin'], [ROLES.MANAGER, 'Manager'], [ROLES.SALES_EXECUTIVE, 'Sales Executive'],
+];
+export const BUILT_IN_TEMPLATES = PRESET_ROLES.map(([role, name]) => ({
+  id: `builtin:${role}`, name, builtIn: true, role,
+  permissions: role === ROLES.SUPER_ADMIN ? [...ALL_ASSIGNABLE] : ROLE_PERMISSIONS[role].filter((p) => ALL_ASSIGNABLE.includes(p)),
+}));
 
 // What the editor sends is the full desired list. Store it as extras/denials relative to the role.
 export function deriveOverrides(role, desired) {
@@ -212,5 +218,5 @@ export function checkPermissionGrant({ actor, target, desired }) {
 // Permissions that make an account powerful enough to deserve an audit entry of their own
 export const SENSITIVE_PERMISSIONS = [
   P.EMPLOYEES_MANAGE, P.SETTINGS_MANAGE, P.FEATURES_MANAGE, P.ROLES_MANAGE, P.PROFIT_VIEW, P.STOCK_ADJUST,
-  P.EXPENSES_MANAGE, P.PAYMENTS_COLLECT, P.REPORTS_FINANCIAL, P.BOOKS_ARCHIVE, P.DISCOUNTS_APPROVE, P.CUSTOMERS_EDIT, P.REPORTS_CASHBANK, P.QUOTATIONS_RESERVE, P.PRICING_OVERRIDE, P.QUOTATIONS_APPROVE, P.INVOICES_EDIT,
+  P.EXPENSES_MANAGE, P.PAYMENTS_COLLECT, P.REPORTS_FINANCIAL, P.BOOKS_ARCHIVE, P.DISCOUNTS_APPROVE, P.CUSTOMERS_EDIT, P.REPORTS_CASHBANK, P.QUOTATIONS_RESERVE, P.PRICING_OVERRIDE, P.QUOTATIONS_APPROVE, P.INVOICES_EDIT, P.EXPENSE_CATEGORIES,
 ];

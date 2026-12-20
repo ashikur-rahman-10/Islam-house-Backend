@@ -4,6 +4,7 @@ import * as rep from './reportService.js';
 import { lowStock } from './inventoryService.js';
 import { dhakaRange, monthStartDhaka, todayDhaka } from '../utils/dateRange.js';
 import { round2 } from './financeMath.js';
+import { cardOn } from '../config/dashboardCards.js';
 
 const r2 = (n) => round2(n || 0);
 // a card is computed only when this person may see its numbers, so restricted figures are never even queried
@@ -34,6 +35,7 @@ export async function dashboardSummary(user, { date } = {}) {
     profit: may(user, [P.PROFIT_VIEW]), net: may(user, SALES), ret: may(user, SALES), profitLoss: may(user, [P.PROFIT_VIEW]),
     cash: may(user, [P.REPORTS_CASHBANK, P.REPORTS_FINANCIAL]),
   };
+  for (const k of Object.keys(can)) can[k] = can[k] && cardOn(user, k); // this person's own card list (set in Permissions)
   const needStock = can.stockValue || can.stockCount;
   const needDues = can.customerDue || can.vendorDue;
   const needDayPL = can.profit || can.profitLoss || can.net || can.ret;

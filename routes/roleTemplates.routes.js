@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { getCollections } from '../config/db.js';
+import { DASH_CARDS } from '../config/dashboardCards.js';
 import { BUILT_IN_TEMPLATES, ALL_ASSIGNABLE, PERMISSION_CATALOG, SUPER_ONLY_PERMISSIONS, P } from '../config/permissions.js';
 import { requireAuth } from '../middleware/auth.js';
 import { authorize, requireSuperAdmin } from '../middleware/authorize.js';
@@ -26,7 +27,7 @@ router.get('/', requireAuth, authorize(P.EMPLOYEES_MANAGE), h(async (_req, res) 
   res.json([...BUILT_IN_TEMPLATES, ...custom.map((t) => ({ id: String(t._id), name: t.name, permissions: t.permissions, builtIn: false }))]);
 }));
 
-router.get('/catalog', requireAuth, authorize(P.EMPLOYEES_MANAGE), (_req, res) => res.json({ groups: PERMISSION_CATALOG, superOnly: SUPER_ONLY_PERMISSIONS }));
+router.get('/catalog', requireAuth, authorize(P.EMPLOYEES_MANAGE), (_req, res) => res.json({ groups: PERMISSION_CATALOG, superOnly: SUPER_ONLY_PERMISSIONS, dashboardCards: DASH_CARDS }));
 
 router.post('/', requireAuth, requireSuperAdmin, h(async (req, res) => {
   const { name, permissions } = clean(req.body);

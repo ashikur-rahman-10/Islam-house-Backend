@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DASH_CARD_IDS } from '../config/dashboardCards.js';
 import { STAFF_ROLES } from '../config/permissions.js';
 import { USERNAME_RE } from '../config/employeeAuth.js';
 
@@ -42,6 +43,7 @@ export const updateEmployeeSchema = z.object({
     permissions: perms.optional(),
     templateId: z.string().max(80).nullable().optional(),
     teamId: z.string().trim().max(40).nullable().optional(),
+    dashboardCards: z.array(z.enum(DASH_CARD_IDS)).max(30).nullable().optional(), // which dashboard cards this person sees (null = automatic by permissions)
     invoiceEditWindow: z.enum(['always', '30m', '6h', '1d', 'same_day']).optional(), // how long after an invoice is made this person may edit it
   }).strict().refine((b) => Object.keys(b).length > 0, 'Nothing to update'),
 });
