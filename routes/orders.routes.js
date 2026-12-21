@@ -35,7 +35,10 @@ router.get('/my/:id/invoice', h(async (req, res) => {
 }));
 
 // ---- staff ----
+// how many online orders are brand new (placed, not yet confirmed): drives the badge on the menu
+router.get('/new-count', authorize(P.ORDERS_MANAGE), h(async (_req, res) => res.json({ count: await svc.countNew() })));
 router.get('/', authorize(P.ORDERS_MANAGE), h(async (req, res) => res.json(await svc.listAll(req.query))));
+router.get('/:id', authorize(P.ORDERS_MANAGE), h(async (req, res) => res.json(await svc.getOne(toObjectId(req.params.id)))));
 router.patch('/:id/status', authorize(P.ORDERS_MANAGE), validate(orderStatusSchema), h(async (req, res) => {
   res.json(await svc.updateStatus({ user: req.user, orderId: toObjectId(req.params.id), status: req.body.status, collect: req.body.collect }));
 }));

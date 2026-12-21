@@ -6,7 +6,7 @@ import { authorize } from '../middleware/authorize.js';
 import { validate } from '../middleware/validate.js';
 import { supplierSchema } from '../validators/schemas.js';
 import { supplierBalances } from '../services/purchaseService.js';
-import { getSupplierDetail } from '../services/supplierPaymentService.js';
+import { getSupplierDetail, getSupplierStatement } from '../services/supplierPaymentService.js';
 import { logAudit } from '../services/auditService.js';
 import { escapeRegex } from '../utils/helpers.js';
 import { asyncHandler as h } from '../utils/asyncHandler.js';
@@ -20,6 +20,7 @@ const sameName = (name, exceptId) => getCollections().suppliers.findOne({ name: 
 
 // the list also feeds the purchase form and the payment form, so anyone who needs a supplier name may read it
 router.get('/', authorize(P.SUPPLIERS_VIEW, P.PURCHASES_MANAGE, P.PAYMENTS_VIEW, P.SUPPLIER_PAYMENTS_ADD), h(async (_req, res) => res.json(await supplierBalances())));
+router.get('/:id/statement', authorize(P.SUPPLIERS_VIEW), h(async (req, res) => res.json(await getSupplierStatement(toObjectId(req.params.id), req.query))));
 router.get('/:id', authorize(P.SUPPLIERS_VIEW), h(async (req, res) => res.json(await getSupplierDetail(toObjectId(req.params.id)))));
 
 router.post('/', authorize(P.SUPPLIERS_ADD), validate(supplierSchema), h(async (req, res) => {

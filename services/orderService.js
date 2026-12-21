@@ -1,6 +1,7 @@
 import { getCollections, runInTransaction } from '../config/db.js';
 import { pickPaymentAccount } from './paymentAccounts.js';
 import { P, hasPermission } from '../config/permissions.js';
+import { dhakaRange } from '../utils/dateRange.js';
 import { AppError } from '../utils/AppError.js';
 import { withIdempotency } from '../utils/idempotency.js';
 import { paging, scopedKey } from '../utils/helpers.js';
@@ -113,6 +114,7 @@ export async function listAll(q) {
   const { page, limit, skip } = paging(q);
   const filter = {};
   if (q.status) filter.orderStatus = q.status;
+  if (q.from && q.to) { const { start, end } = dhakaRange(q.from, q.to); filter.createdAt = { $gte: start, $lt: end }; }
   if (q.q) filter.orderNumber = new RegExp(q.q.trim().replace(/[^\w-]/g, ''), 'i');
   const [items, total] = await Promise.all([
     orders.aggregate([
@@ -123,6 +125,16 @@ export async function listAll(q) {
     orders.countDocuments(filter),
   ]);
   return { items, total, page, pages: Math.ceil(total / limit) };
+}
+
+export async function getOne(orderId) {
+  const [order] = await getCollections().orders.aggregate([
+    { $match: { _id: orderId } },
+    { $lookup: { from: 'customers', localField: 'customerId', foreignField: '_id', as: 'customer', pipeline: [{ $project: { name: 1, phone: 1 } }] } },
+    { $addFields: { customer: { $first: '$customer' } } },
+  ]).toArray();
+  if (!order) throw new AppError(404, 'Order not found');
+  return order;
 }
 
 export async function getMine(user, orderId) {
@@ -203,4 +215,8 @@ export async function updateStatus({ user, orderId, status, collect }) {
     }
     return orders.findOne({ _id: orderId }, { session });
   });
+}
+
+export async function countNew() {
+  return getCollections().orders.countDocuments({ orderStatus: 'placed' });
 }

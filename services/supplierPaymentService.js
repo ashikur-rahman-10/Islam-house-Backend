@@ -194,3 +194,49 @@ export async function getSupplierDetail(id) {
   const by = await names(pays.map((p) => p.paidBy));
   return { supplier, bills, vendorBills: ledger.bills, opening: ledger.opening, generalDue: ledger.general.due, payments: pays.map((p) => ({ ...p, createdByName: by.get(String(p.paidBy)) || '' })) };
 }
+
+/**
+ * Vendor statement: every bill (debit) and payment / discount (credit) in date order with a running balance.
+ * With a date range, everything before it is shown as "Balance brought forward".
+ */
+export async function getSupplierStatement(id, q = {}) {
+  const { suppliers, supplierBills, purchases, productionJobs, supplierPayments } = getCollections();
+  const supplier = await suppliers.findOne({ _id: id });
+  if (!supplier) throw new AppError(404, 'Supplier not found');
+  const [bills, bought, jobs, pays] = await Promise.all([
+    supplierBills.find({ supplierId: id }).toArray(),
+    purchases.find({ supplierId: id, status: 'received' }, { projection: { purchaseNumber: 1, totalCost: 1, receivedAt: 1, createdAt: 1 } }).toArray(),
+    productionJobs.find({ status: { $ne: 'cancelled' }, 'lines.vendorId': id }, { projection: { jobNumber: 1, lines: 1, createdAt: 1 } }).toArray(),
+    supplierPayments.find({ supplierId: id }).toArray(),
+  ]);
+  const all = [];
+  if ((supplier.openingBalance || 0) > 0) all.push({ at: supplier.createdAt || new Date(0), order: 0, text: 'Opening balance', bill: round2(supplier.openingBalance) });
+  for (const b of bills) all.push({ at: b.billDate || b.createdAt, order: 1, text: `Bill ${b.billNumber}`, bill: b.amount });
+  for (const p of bought) all.push({ at: p.receivedAt || p.createdAt, order: 1, text: `Purchase ${p.purchaseNumber}`, bill: p.totalCost });
+  for (const j of jobs) for (const l of j.lines) if (String(l.vendorId) === String(id)) all.push({ at: l.createdAt || j.createdAt, order: 1, text: `Production work ${j.jobNumber}${l.category ? ` · ${l.category}` : ''}`, bill: l.amount });
+  for (const p of pays) all.push({ at: p.paidAt, order: 2, text: `Payment ${p.paymentNumber}${p.billNumber ? ` · bill ${p.billNumber}` : ''}`, paid: p.amount, discount: p.discount || 0, paymentId: p._id, method: p.method });
+  all.sort((a, b) => new Date(a.at) - new Date(b.at) || a.order - b.order);
+
+  let start = null; let end = null;
+  if (q.from && q.to) ({ start, end } = dhakaRange(q.from, q.to));
+  let balance = 0;
+  const rows = [];
+  let forward = 0;
+  const totals = { bill: 0, paid: 0, discount: 0 };
+  for (const e of all) {
+    const delta = (e.bill || 0) - (e.paid || 0) - (e.discount || 0);
+    const t = new Date(e.at);
+    if (start && t < start) { forward = round2(forward + delta); balance = forward; continue; }
+    if (end && t >= end) continue;
+    balance = round2(balance + delta);
+    totals.bill += e.bill || 0; totals.paid += e.paid || 0; totals.discount += e.discount || 0;
+    rows.push({ at: e.at, text: e.text, bill: e.bill ?? null, paid: e.paid ?? null, discount: e.discount ?? null, balance, paymentId: e.paymentId || null });
+  }
+  const [now] = await supplierBalances({ supplierId: id });
+  return {
+    supplier: { _id: supplier._id, name: supplier.name, phone: supplier.phone || '', address: supplier.address || '' },
+    from: q.from || null, to: q.to || null, broughtForward: forward, rows,
+    totals: { bill: round2(totals.bill), paid: round2(totals.paid), discount: round2(totals.discount) },
+    closing: rows.length ? rows[rows.length - 1].balance : forward, dueNow: now?.outstanding ?? 0,
+  };
+}
