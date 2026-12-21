@@ -165,7 +165,21 @@ export async function getSupplierPayment(id) {
     p.accountId ? accounts.findOne({ _id: p.accountId }, { projection: { name: 1 } }) : null,
     names([p.paidBy]),
   ]);
-  return { ...p, supplierName: p.supplierName || supplier?.name || '', supplier, accountName: acc?.name || '', createdByName: by.get(String(p.paidBy)) || '' };
+  // every payment made for the same bill (like the payment records on an invoice)
+  const sameBill = p.billId ? { billId: p.billId }
+    : p.billKind === 'opening' ? { billKind: 'opening' }
+    : p.billNumber ? { billNumber: p.billNumber, billId: null } : { _id: p.id ?? p._id };
+  const records = await supplierPayments.find({ supplierId: p.supplierId, ...sameBill }).sort({ paidAt: 1 }).toArray();
+  const accIds = [...new Set(records.map((r) => r.accountId).filter(Boolean).map(String))];
+  const accRows = accIds.length ? await accounts.find({ _id: { $in: accIds.map((x) => toObjectId(x)) } }, { projection: { name: 1 } }).toArray() : [];
+  const accName = new Map(accRows.map((a) => [String(a._id), a.name]));
+  const billRecords = records.map((r) => ({ _id: r._id, paymentNumber: r.paymentNumber, amount: r.amount, discount: r.discount || 0, method: r.method, accountName: accName.get(String(r.accountId)) || '', paidAt: r.paidAt }));
+  const billPaid = round2(records.reduce((t, r) => t + r.amount, 0));
+  const billDiscount = round2(records.reduce((t, r) => t + (r.discount || 0), 0));
+  return {
+    ...p, supplierName: p.supplierName || supplier?.name || '', supplier, accountName: acc?.name || '', createdByName: by.get(String(p.paidBy)) || '',
+    billRecords, billPaid, billDiscount, billDueNow: p.billAmount == null ? null : round2(p.billAmount - billPaid - billDiscount),
+  };
 }
 
 /** A supplier's page: totals, the bills behind them, and every payment (newest first, each with its own date and time) */
