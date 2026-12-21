@@ -16,6 +16,7 @@ import customersRoutes from './routes/customers.routes.js';
 import suppliersRoutes from './routes/suppliers.routes.js';
 import purchasesRoutes from './routes/purchases.routes.js';
 import supplierPaymentsRoutes from './routes/supplierPayments.routes.js';
+import backupRoutes from './routes/backup.routes.js';
 import inventoryRoutes from './routes/inventory.routes.js';
 import ordersRoutes from './routes/orders.routes.js';
 import posRoutes from './routes/pos.routes.js';
@@ -72,6 +73,7 @@ app.use('/api', async (_req, res, next) => {
 
 // the upload route needs a bigger body limit, so it is mounted BEFORE the global 1 MB parser
 app.use('/api/uploads', express.json({ limit: '4400kb' }), uploadsRoutes); // Vercel rejects request bodies over 4.5 MB
+app.use('/api/backup', express.json({ limit: '4400kb' }), backupRoutes); // restore pieces are bigger than 1 MB
 app.use(express.json({ limit: '1mb' }));
 
 app.get('/', (_req, res) => res.json({ name: 'Islam House Publications API', status: 'ok' }));

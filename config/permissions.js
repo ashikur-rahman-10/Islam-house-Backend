@@ -67,6 +67,7 @@ export const P = {
   SUPPLIERS_EDIT: 'suppliers.edit',
   SUPPLIER_PAYMENTS_VIEW: 'supplierPayments.view',
   SUPPLIER_PAYMENTS_ADD: 'supplierPayments.add',
+  DATA_BACKUP: 'data.backup',
 };
 
 const ALL = '*';
@@ -175,6 +176,7 @@ export const PERMISSION_CATALOG = [
   ] },
   { id: 'admin', label: 'Administration', permissions: [
     [P.EMPLOYEES_MANAGE, 'Manage employees and their permissions'], [P.SETTINGS_VIEW, 'View settings'], [P.SETTINGS_MANAGE, 'Change settings'],
+    [P.DATA_BACKUP, 'Back up, restore and clear all data (Super Admin only)'],
     [P.AUDIT_VIEW, 'Full audit log'], [P.AUDIT_VIEW_LIMITED, 'Limited audit log'],
   ] },
 ].map((g) => ({ ...g, permissions: g.permissions.map(([key, label]) => ({ key, label })) }));
@@ -182,7 +184,7 @@ export const PERMISSION_CATALOG = [
 export const ALL_ASSIGNABLE = PERMISSION_CATALOG.flatMap((g) => g.permissions.map((p) => p.key));
 
 // Only a Super Admin may hold/grant these, however the request is built.
-export const SUPER_ONLY_PERMISSIONS = [P.FEATURES_MANAGE, P.ROLES_MANAGE, P.EMPLOYEES_MANAGE, P.SETTINGS_MANAGE];
+export const SUPER_ONLY_PERMISSIONS = [P.FEATURES_MANAGE, P.ROLES_MANAGE, P.EMPLOYEES_MANAGE, P.SETTINGS_MANAGE, P.DATA_BACKUP];
 
 // Presets shown in the permission editor: exactly these four. (Super Admin = every permission, so only a Super Admin can apply it in full.)
 const PRESET_ROLES = [
