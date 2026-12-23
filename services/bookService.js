@@ -186,13 +186,10 @@ async function normalizeComponents(components, selfId) {
   return components.map((c) => ({ bookId: c.bookId, quantity: c.quantity }));
 }
 
-export async function createBook(data) {
-  const { books } = getCollections();
-  await assertRefs(data);
-  const components = data.isPackage ? await normalizeComponents(data.components, null) : [];
-  const sku = data.sku || `IB-${String(await nextSequence('sku')).padStart(6, '0')}`;
+/** The stored shape of an item (used by the single entry form and the Excel import). */
+export function buildBookDoc(data, sku, components = []) {
   const now = new Date();
-  const doc = {
+  return {
     sku, ...(data.isbn ? { isbn: data.isbn } : {}),
     slug: `${slugify(data.titleAlt || data.title)}-${sku.toLowerCase()}`,
     title: data.title, titleAlt: data.titleAlt || '', keywords: data.keywords || '',
@@ -204,6 +201,14 @@ export async function createBook(data) {
     status: 'active', reorderLevel: data.reorderLevel ?? 10, isPublished: data.isPublished ?? true, isFeatured: data.isFeatured ?? false, isPackage: data.isPackage ?? false, components,
     createdAt: now, updatedAt: now,
   };
+}
+
+export async function createBook(data) {
+  const { books } = getCollections();
+  await assertRefs(data);
+  const components = data.isPackage ? await normalizeComponents(data.components, null) : [];
+  const sku = data.sku || `IB-${String(await nextSequence('sku')).padStart(6, '0')}`;
+  const doc = buildBookDoc(data, sku, components);
   if (doc.salePrice != null && doc.salePrice >= doc.sellingPrice) throw new AppError(400, 'Sale price must be lower than the selling price');
   const { insertedId } = await books.insertOne(doc);
   return { ...doc, _id: insertedId };

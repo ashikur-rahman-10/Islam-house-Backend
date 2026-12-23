@@ -9,6 +9,8 @@ import { reportToXlsx } from '../services/excelService.js';
 import { resolveSalesScope, employeeFilter, redactKeys } from '../config/reportScope.js';
 import { dashboardFor, saveLayout } from '../services/dashboardService.js';
 import { dashboardSummary } from '../services/dashboardSummaryService.js';
+import { dashboardCharts } from '../services/dashboardChartsService.js';
+import { allowedCharts, sanitizeBoard } from '../config/dashboardBoard.js';
 import { getCollections } from '../config/db.js';
 import { requireFeature } from '../middleware/requireFeature.js';
 import { featureEnabled } from '../services/featureService.js';
@@ -67,6 +69,25 @@ router.get('/dashboard-summary', authorize(P.REPORTS_FINANCIAL, P.REPORTS_SALES,
   const date = typeof req.query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.date) ? req.query.date : undefined;
   res.json(await dashboardSummary(req.user, { date }));
 }));
+// The person's own board (which widgets, in which order) and the chart data for the widgets on it
+const DASH = [P.REPORTS_FINANCIAL, P.REPORTS_SALES, P.REPORTS_OWN_SALES, P.PAYMENTS_VIEW, P.EXPENSES_VIEW, P.STOCK_VIEW, P.REPORTS_INVENTORY, P.PROFIT_VIEW, P.REPORTS_CASHBANK];
+router.get('/dashboard-board', authorize(...DASH), h(async (req, res) => {
+  const me = await getCollections().users.findOne({ _id: req.user._id }, { projection: { dashboardBoard: 1 } });
+  res.json({ board: sanitizeBoard(me?.dashboardBoard), charts: allowedCharts(req.user) });
+}));
+router.put('/dashboard-board', authorize(...DASH), h(async (req, res) => {
+  const board = sanitizeBoard(req.body?.board);
+  await getCollections().users.updateOne({ _id: req.user._id }, board ? { $set: { dashboardBoard: board } } : { $unset: { dashboardBoard: '' } });
+  res.json({ board });
+}));
+router.get('/dashboard-charts', authorize(...DASH), h(async (req, res) => {
+  const ids = typeof req.query.ids === 'string' ? req.query.ids.split(',').slice(0, 30) : [];
+  const days = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
+  let data = await dashboardCharts(req.user, { ids, days });
+  if (!hasPermission(req.user, P.PROFIT_VIEW)) data = redactKeys(data);
+  res.json(data);
+}));
+
 router.put('/dashboard-layout', authorize(P.REPORTS_FINANCIAL, P.REPORTS_SALES, P.REPORTS_OWN_SALES, P.PAYMENTS_VIEW, P.EXPENSES_VIEW, P.STOCK_VIEW, P.REPORTS_INVENTORY, P.PROFIT_VIEW, P.REPORTS_CASHBANK), h(async (req, res) => {
   const layout = await saveLayout(req.user, req.body?.layout);
   res.json({ layout });

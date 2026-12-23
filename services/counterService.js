@@ -31,3 +31,13 @@ export async function nextSequence(name, { session } = {}) {
   );
   return doc.lastNumber;
 }
+
+// Takes "count" numbers in one step and returns the first of them (bulk entry).
+export async function nextSequenceBlock(name, count) {
+  const doc = await getCollections().invoiceCounters.findOneAndUpdate(
+    { _id: `seq-${name}` },
+    { $inc: { lastNumber: count }, $set: { updatedAt: new Date() } },
+    { upsert: true, returnDocument: 'after' },
+  );
+  return doc.lastNumber - count + 1;
+}

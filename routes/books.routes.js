@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { P } from '../config/permissions.js';
 import { requireAuth } from '../middleware/auth.js';
-import { authorize } from '../middleware/authorize.js';
+import { authorize, requireSuperAdmin } from '../middleware/authorize.js';
 import { validate } from '../middleware/validate.js';
-import { createBookSchema, updateBookSchema } from '../validators/schemas.js';
+import { bookImportSchema, createBookSchema, updateBookSchema } from '../validators/schemas.js';
 import * as books from '../services/bookService.js';
+import { importBooks } from '../services/bookImportService.js';
 import { logAudit } from '../services/auditService.js';
 import { publicCache } from '../middleware/cache.js';
 import { asyncHandler as h } from '../utils/asyncHandler.js';
@@ -32,6 +33,14 @@ router.post('/', requireAuth, authorize(P.BOOKS_MANAGE), validate(createBookSche
   const book = await books.createBook(req.body);
   await logAudit({ actorId: req.user._id, action: 'book.created', entityType: 'book', entityId: book._id, after: { title: book.title, sku: book.sku, sellingPrice: book.sellingPrice } });
   res.status(201).json(book);
+}));
+
+// Excel bulk entry (Super Admin only). commit=false only previews; nothing is written.
+router.post('/import', requireAuth, authorize(P.BOOKS_MANAGE), requireSuperAdmin, validate(bookImportSchema), h(async (req, res) => {
+  const buffer = Buffer.from(req.body.file.replace(/^data:[^,]*,/, ''), 'base64');
+  const result = await importBooks(buffer, { commit: !!req.body.commit, publish: req.body.publish ?? true });
+  if (result.summary.created) await logAudit({ actorId: req.user._id, action: 'book.bulk_imported', entityType: 'book', after: result.summary });
+  res.status(result.summary.created ? 201 : 200).json(result);
 }));
 
 router.patch('/:id', requireAuth, authorize(P.BOOKS_MANAGE), validate(updateBookSchema), h(async (req, res) => {

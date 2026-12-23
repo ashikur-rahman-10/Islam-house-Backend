@@ -231,3 +231,7 @@ export const assignCustomerSchema = z.object({
 export const uploadCoverSchema = z.object({
   body: z.object({ image: z.string().min(100).max(4_300_000), name: z.string().trim().max(80).optional() }).strict(),
 });
+
+export const bookImportSchema = z.object({
+  body: z.object({ file: z.string().min(100).max(4300000), commit: z.boolean().optional(), publish: z.boolean().optional() }).strict(),
+});
