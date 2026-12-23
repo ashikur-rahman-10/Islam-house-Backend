@@ -5,6 +5,7 @@ import { noStore } from './middleware/cache.js';
 import helmet from 'helmet';
 import { connectDB, closeDB } from './config/db.js';
 import { ensureDefaults } from './services/defaultsService.js';
+import { fixDriveCovers } from './services/coverLinkService.js';
 import { initFirebaseAdmin } from './config/firebaseAdmin.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
 import authRoutes from './routes/auth.routes.js';
@@ -53,6 +54,7 @@ const getReady = () => {
       await step('firebase', async () => initFirebaseAdmin());
       await step('database', () => connectDB());
       await step('database', () => ensureDefaults());
+      await step('database', () => fixDriveCovers());
     })();
     ready.catch(() => { ready = undefined; }); // retry on the next request
   }

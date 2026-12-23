@@ -3,6 +3,7 @@ import { componentsProblem, isCombo } from '../config/combo.js';
 import { getCollections } from '../config/db.js';
 import { BOOK_STATUSES, lifecycleChange } from '../config/bookLifecycle.js';
 import { AppError } from '../utils/AppError.js';
+import { directImageUrl } from '../utils/imageLink.js';
 import { escapeRegex, slugify, paging } from '../utils/helpers.js';
 import { buildSearchKey, buildSearchText, phoneticClauseKey, searchTokens } from '../utils/search.js';
 import { nextSequence } from './counterService.js';
@@ -196,7 +197,7 @@ export function buildBookDoc(data, sku, components = []) {
     attributes: data.attributes || {}, searchText: buildSearchText(searchSource(data)), searchKey: buildSearchKey(searchSource(data)), authorIds: data.authorIds || [], translatorIds: data.translatorIds || [], editorIds: data.editorIds || [],
     publisherId: data.publisherId || null, categoryIds: data.categoryIds || [],
     description: data.description || '', language: data.language || 'bn', edition: data.edition || '',
-    pages: data.pages ?? null, binding: data.binding || 'paperback', coverImages: data.coverImages || [],
+    pages: data.pages ?? null, binding: data.binding || 'paperback', coverImages: (data.coverImages || []).map(directImageUrl),
     purchaseCost: data.purchaseCost ?? 0, sellingPrice: data.sellingPrice, salePrice: data.salePrice ?? null, wholesalePrice: data.wholesalePrice ?? null,
     status: 'active', reorderLevel: data.reorderLevel ?? 10, isPublished: data.isPublished ?? true, isFeatured: data.isFeatured ?? false, isPackage: data.isPackage ?? false, components,
     createdAt: now, updatedAt: now,
@@ -220,6 +221,7 @@ export async function updateBook(id, patch) {
   if (!before) throw new AppError(404, 'Item not found');
   await assertRefs(patch);
   const set = { ...patch, updatedAt: new Date() };
+  if (set.coverImages) set.coverImages = set.coverImages.map(directImageUrl);
   // items inside a combo: only a package can have them, and a combo cannot sit inside another combo
   if ('components' in patch || patch.isPackage === false) {
     const becomesPackage = ('isPackage' in patch ? patch.isPackage : before.isPackage);
