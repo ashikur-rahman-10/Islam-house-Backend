@@ -5,6 +5,7 @@ import { AppError } from '../utils/AppError.js';
 import { verifyPassword } from '../utils/password.js';
 import { STAFF_ROLES } from '../config/permissions.js';
 import { logAudit } from './auditService.js';
+import { ensureDefaults } from './defaultsService.js';
 import { firebaseAuth } from '../config/firebaseAdmin.js';
 
 const { EJSON } = BSON;
@@ -110,6 +111,8 @@ export async function restoreChunk({ collection, docs }) {
     // accounts are put back one by one (replace or add), never wiped first
     await getDb().collection('users').bulkWrite(real.map((d) => ({ replaceOne: { filter: { _id: d._id }, replacement: d, upsert: true } })), { ordered: false });
   } else {
+    // a default made while the restore was running gives way to the one in the file
+    if (collection === 'warehouses' || collection === 'accounts') await getDb().collection(collection).deleteMany({ auto: true, _id: { $nin: real.map((d) => d._id) } });
     await getDb().collection(collection).insertMany(real, { ordered: false });
   }
   return { inserted: real.length };
@@ -123,6 +126,7 @@ export async function restoreFinish({ user, counts, userIds }) {
     await db.collection('users').deleteMany({ _id: { $nin: keep } });
   }
   for (const name of EPHEMERAL) await db.collection(name).deleteMany({}); // everyone must sign in again
+  await ensureDefaults(); // the backup may not have had a warehouse or payment accounts
   await logAudit({ actorId: user._id, action: 'data.restored', entityType: 'system', after: { collections: counts } });
 }
 
@@ -143,6 +147,7 @@ export async function clearAllData({ confirm, ...who }) {
   }
   result.customerLogins = (await db.collection('users').deleteMany({ role: { $nin: STAFF_ROLES } })).deletedCount;
   await db.collection('settings').deleteMany({ _id: 'expense-categories' }); // custom expense categories are data too
+  await ensureDefaults(); // a fresh start still needs a warehouse and payment accounts
   await logAudit({ actorId: user._id, action: 'data.cleared', entityType: 'system', after: { deleted: result } });
   return result;
 }

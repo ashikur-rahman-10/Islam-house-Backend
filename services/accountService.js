@@ -1,5 +1,6 @@
 import { getCollections } from '../config/db.js';
 import { AppError } from '../utils/AppError.js';
+import { ensureAccounts } from './defaultsService.js';
 
 export const PAYMENT_METHODS = ['cash', 'bank', 'bkash', 'rocket', 'nagad'];
 
@@ -12,9 +13,14 @@ const matcher = (method) => {
 /** Account the money lands in: the one the cashier chose, else the default for that method */
 export async function resolveAccount(method, accountId, { session } = {}) {
   const { accounts } = getCollections();
-  const acc = accountId
-    ? await accounts.findOne({ _id: accountId, status: 'active' }, { session })
-    : await accounts.findOne({ ...matcher(method), status: 'active' }, { session, sort: { createdAt: 1 } });
+  const find = () => (accountId
+    ? accounts.findOne({ _id: accountId, status: 'active' }, { session })
+    : accounts.findOne({ ...matcher(method), status: 'active' }, { session, sort: { createdAt: 1 } }));
+  let acc = await find();
+  if (!acc && !accountId) {
+    await ensureAccounts({ session });
+    acc = await find();
+  }
   if (!acc) throw new AppError(400, `No active account for payment method "${method}". Create one under Accounts.`);
   if (accountId) {
     const m = matcher(method);

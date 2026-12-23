@@ -1,11 +1,6 @@
-import { getCollections } from '../config/db.js';
-import { AppError } from '../utils/AppError.js';
+import { ensureWarehouse } from './defaultsService.js';
 
-let cache;
+// Not cached: the data can be cleared or restored while the server is running, and an old id would then be wrong.
 export async function getWarehouseId() {
-  if (cache) return cache;
-  const w = await getCollections().warehouses.findOne({ status: 'active' }, { sort: { createdAt: 1 } });
-  if (!w) throw new AppError(500, 'No warehouse configured. Run: npm run seed:admin');
-  cache = w._id;
-  return cache;
+  return (await ensureWarehouse())._id;
 }

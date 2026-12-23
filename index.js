@@ -4,6 +4,7 @@ import cors from 'cors';
 import { noStore } from './middleware/cache.js';
 import helmet from 'helmet';
 import { connectDB, closeDB } from './config/db.js';
+import { ensureDefaults } from './services/defaultsService.js';
 import { initFirebaseAdmin } from './config/firebaseAdmin.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
 import authRoutes from './routes/auth.routes.js';
@@ -51,6 +52,7 @@ const getReady = () => {
     ready = (async () => {
       await step('firebase', async () => initFirebaseAdmin());
       await step('database', () => connectDB());
+      await step('database', () => ensureDefaults());
     })();
     ready.catch(() => { ready = undefined; }); // retry on the next request
   }
