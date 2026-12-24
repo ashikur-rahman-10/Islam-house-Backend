@@ -8,6 +8,7 @@ import { applyAllocations, consumeReserved, planForLine } from './batchService.j
 import { averageCost, costOfAllocations } from './batchMath.js';
 import { effectivePrice } from './bookService.js';
 import { priceFor } from './pricing.js';
+import { assertNotBelowCost } from './priceFloor.js';
 import { featureEnabled } from './featureService.js';
 import { recordPayment } from './paymentService.js';
 import { issueToken } from './invoiceService.js';
@@ -37,7 +38,7 @@ export async function finalizeSale({
 
   // FIFO cost allocation (or the exact batches an online order reserved) BEFORE totals, so COGS is the real batch cost
   // a combo (package) has no stock of its own: selling one takes the items inside it out of stock
-  const docs = await booksCol.find({ _id: { $in: lines.map((l) => l.bookId) } }, { session, projection: { isPackage: 1, components: 1, sellingPrice: 1 } }).toArray();
+  const docs = await booksCol.find({ _id: { $in: lines.map((l) => l.bookId) } }, { session, projection: { isPackage: 1, components: 1, sellingPrice: 1, purchaseCost: 1 } }).toArray();
   const docById = new Map(docs.map((d) => [String(d._id), d]));
   const innerIds = docs.filter(isCombo).flatMap((d) => d.components.map((c) => c.bookId));
   const innerTitle = new Map((innerIds.length ? await booksCol.find({ _id: { $in: innerIds } }, { session, projection: { title: 1 } }).toArray() : []).map((d) => [String(d._id), d.title]));
@@ -56,6 +57,7 @@ export async function finalizeSale({
   }
   const costed = lines.map((l) => ({ ...l, costTotal: costOfAllocations(allocByBook.get(String(l.bookId))) }));
   const totals = computeSaleTotals({ lines: costed, orderDiscount, shippingFee });
+  assertNotBelowCost(totals.items.map((i) => ({ title: i.titleSnapshot, lineTotal: i.lineTotal, cost: i.costTotal || (docById.get(String(i.bookId))?.purchaseCost || 0) * i.quantity })), orderDiscount);
 
   // existing verified/pending payments already taken against the online order
   const orderPays = order ? await paymentsCol.find({ orderId: order._id, invoiceId: null, paymentType: 'collection' }, { session }).toArray() : [];

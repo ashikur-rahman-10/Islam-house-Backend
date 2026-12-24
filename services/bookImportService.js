@@ -5,6 +5,7 @@ import { AppError } from '../utils/AppError.js';
 import { buildNameKey, buildSearchName, normalizeSearch } from '../utils/search.js';
 import { createBookSchema } from '../validators/schemas.js';
 import { buildBookDoc } from './bookService.js';
+import { belowCost } from '../utils/priceRules.js';
 import { nextSequenceBlock } from './counterService.js';
 
 export const MAX_ROWS = 1000;
@@ -15,7 +16,7 @@ const HEADERS = {
   title: ['title'],
   titleAlt: ['name in the other language optional', 'name in the other language', 'other name'],
   keywords: ['extra search spellings'],
-  sellingPrice: ['selling price'],
+  sellingPrice: ['mrp', 'mrp মুদ্রিত মূল্য', 'মুদ্রিত মূল্য', 'selling price'].map((h) => normalizeSearch(h)),
   salePrice: ['sale price'],
   purchaseCost: ['purchase cost', 'purchase cost private'],
   language: ['language'],
@@ -52,7 +53,7 @@ export function toRecords(rows) {
     const i = head.findIndex((h) => names.includes(h));
     if (i >= 0) col[field] = i;
   }
-  const missing = [['title', 'Title'], ['sellingPrice', 'Selling price']].filter(([f]) => col[f] === undefined).map(([, l]) => l);
+  const missing = [['title', 'Title'], ['sellingPrice', 'MRP']].filter(([f]) => col[f] === undefined).map(([, l]) => l);
   if (missing.length) throw new AppError(400, `This file does not match the entry format. Missing column: ${missing.join(', ')}`);
   return rows.slice(1).map((r, i) => ({
     row: i + 2,
@@ -94,13 +95,14 @@ export function planRows(records, existing = new Set(), { publish = true } = {})
     const errors = []; const warnings = [];
     const data = { title: v.title, isPublished: publish };
     if (!v.title) errors.push('Title is empty');
-    for (const [field, label] of [['sellingPrice', 'Selling price'], ['salePrice', 'Sale price'], ['purchaseCost', 'Purchase cost'], ['pages', 'Pages']]) {
+    for (const [field, label] of [['sellingPrice', 'MRP'], ['salePrice', 'Sale price'], ['purchaseCost', 'Purchase cost'], ['pages', 'Pages']]) {
       const n = toNumber(v[field] ?? '');
       if (Number.isNaN(n)) errors.push(`${label} is not a number: "${v[field]}"`);
       else if (n !== undefined && !(n === 0 && field !== 'sellingPrice')) data[field] = n;
     }
-    if (!(data.sellingPrice > 0) && !errors.some((e) => e.startsWith('Selling price'))) errors.push('Selling price is required');
-    if (data.salePrice !== undefined && data.salePrice >= data.sellingPrice) errors.push('Sale price must be lower than the selling price');
+    if (!(data.sellingPrice > 0) && !errors.some((e) => e.startsWith('MRP'))) errors.push('MRP is required');
+    if (data.salePrice !== undefined && data.salePrice >= data.sellingPrice) errors.push('Sale price must be lower than the MRP');
+    if (belowCost(data.salePrice ?? data.sellingPrice, data.purchaseCost)) errors.push('The price is below the purchase cost');
     for (const f of ['titleAlt', 'keywords', 'edition', 'description']) if (v[f]) data[f] = v[f];
     if (v.language) data.language = LANGUAGES[v.language.toLowerCase()] || v.language.toLowerCase();
     const binding = toBinding(v.binding || '');

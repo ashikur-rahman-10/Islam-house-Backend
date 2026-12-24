@@ -63,7 +63,7 @@ export async function dashboardSummary(user, { date } = {}) {
   if (can.stockValue) {
     const s = stock.summary;
     overall.push({ id: 'stockValue', label: 'Stock product value', value: s.stockValueAtCost, kind: 'money', hint: `${s.unitsOnHand} copies`, summary: {
-      rows: [row('Stock value (at cost)', s.stockValueAtCost), row('Stock value (at selling price)', s.retailValue), row('Copies in stock', s.unitsOnHand, 'count'), row('Book titles', s.titles, 'count')],
+      rows: [row('Stock value (at cost)', s.stockValueAtCost), row('Stock value (at MRP)', s.retailValue), row('Copies in stock', s.unitsOnHand, 'count'), row('Book titles', s.titles, 'count')],
       table: { title: 'Biggest stock value', columns: [['title', 'Book'], ['onHand', 'In stock', 'count'], ['stockValue', 'Value', 'money']], rows: [...stock.tables.stock].sort((a, b) => b.stockValue - a.stockValue).slice(0, 8) },
       link: '/admin/stock' } });
   }

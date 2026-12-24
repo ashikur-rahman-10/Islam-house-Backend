@@ -34,6 +34,8 @@ const bookFields = {
   coverImages: z.array(url).max(10).optional(),
   purchaseCost: money.optional(),
   sellingPrice: positive,
+  discountType: z.enum(['percent', 'amount']).nullable().optional(),
+  discountValue: money.nullable().optional(),
   salePrice: positive.nullable().optional(),
   reorderLevel: z.number().int().min(0).max(100000).optional(),
   isPublished: z.boolean().optional(),
@@ -234,4 +236,12 @@ export const uploadCoverSchema = z.object({
 
 export const bookImportSchema = z.object({
   body: z.object({ file: z.string().min(100).max(4300000), commit: z.boolean().optional(), publish: z.boolean().optional() }).strict(),
+});
+
+export const discountSchema = z.object({
+  body: z.object({
+    ids: z.array(z.string().regex(/^[a-f0-9]{24}$/i)).max(5000).optional(), all: z.boolean().optional(), remove: z.boolean().optional(),
+    type: z.enum(['percent', 'amount']).optional(), value: z.number().positive().optional(),
+    name: z.string().trim().max(80).optional(), endsOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  }).strict().refine((b) => b.remove || (b.type && b.value), { message: 'Choose a discount' }),
 });

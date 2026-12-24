@@ -1,3 +1,5 @@
+import { assertNotBelowCost } from './priceFloor.js';
+import { itemCosts } from './costService.js';
 import { getCollections, runInTransaction } from '../config/db.js';
 import { P, hasPermission } from '../config/permissions.js';
 import { effectiveStatus, nextStatus, mayApprove, isEditable, RELEASE_ON } from '../config/quotationFlow.js';
@@ -57,6 +59,8 @@ async function buildContent({ body, user, session }) {
   });
   if (!d.ok) throw new AppError(d.status, d.error);
   const totals = computeSaleTotals({ lines: d.lines.map((l) => ({ ...l, costTotal: 0 })), orderDiscount: d.orderDiscount });
+  const costs = await itemCosts(docs);
+  assertNotBelowCost(totals.items.map((i) => ({ title: i.titleSnapshot, lineTotal: i.lineTotal, cost: (costs.get(String(i.bookId)) || 0) * i.quantity })), d.orderDiscount);
 
   let customerId = null; let snapshot = { name: body.customerName || '', phone: body.customerPhone || '', address: body.customerAddress || '' };
   if (body.customerId) {

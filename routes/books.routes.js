@@ -3,8 +3,10 @@ import { P } from '../config/permissions.js';
 import { requireAuth } from '../middleware/auth.js';
 import { authorize, requireSuperAdmin } from '../middleware/authorize.js';
 import { validate } from '../middleware/validate.js';
-import { bookImportSchema, createBookSchema, updateBookSchema } from '../validators/schemas.js';
+import { bookImportSchema, createBookSchema, discountSchema, updateBookSchema } from '../validators/schemas.js';
 import * as books from '../services/bookService.js';
+import * as offers from '../services/offerService.js';
+import { ObjectId } from 'mongodb';
 import { importBooks } from '../services/bookImportService.js';
 import { logAudit } from '../services/auditService.js';
 import { publicCache } from '../middleware/cache.js';
@@ -25,6 +27,16 @@ router.get('/manage', requireAuth, authorize(P.BOOKS_VIEW), h(async (req, res) =
 router.get('/lookup', requireAuth, authorize(P.POS_SELL, P.BOOKS_VIEW), h(async (req, res) => {
   if (!req.query.code) throw new AppError(400, 'code is required');
   res.json(await books.lookupByCode(String(req.query.code).trim()));
+}));
+
+// discount on many items at once
+router.get('/discounts', requireAuth, authorize(P.BOOKS_MANAGE), h(async (req, res) => res.json({ items: await offers.discountList() })));
+router.post('/discounts', requireAuth, authorize(P.BOOKS_MANAGE), validate(discountSchema), h(async (req, res) => {
+  const { ids, all, remove, type, value, name, endsOn } = req.body;
+  const chosen = ids?.map((id) => new ObjectId(id));
+  const result = remove ? await offers.removeDiscount({ ids: chosen, all }) : await offers.applyDiscount({ ids: chosen, all, type, value, name, endsOn });
+  await logAudit({ actorId: req.user._id, action: remove ? 'book.discount_removed' : 'book.discount_applied', entityType: 'book', after: { updated: result.updated, all: !!all, type, value, name, endsOn } });
+  res.json(result);
 }));
 
 router.get('/:slug', publicCache(30), h(async (req, res) => res.json(await books.getBySlug(req.params.slug))));

@@ -6,6 +6,7 @@ import helmet from 'helmet';
 import { connectDB, closeDB } from './config/db.js';
 import { ensureDefaults } from './services/defaultsService.js';
 import { fixDriveCovers } from './services/coverLinkService.js';
+import { sweepOffers } from './services/offerService.js';
 import { initFirebaseAdmin } from './config/firebaseAdmin.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
 import authRoutes from './routes/auth.routes.js';
@@ -78,6 +79,7 @@ app.use('/api', async (_req, res, next) => {
 // the upload route needs a bigger body limit, so it is mounted BEFORE the global 1 MB parser
 app.use('/api/uploads', express.json({ limit: '4400kb' }), uploadsRoutes); // Vercel rejects request bodies over 4.5 MB
 app.use('/api/backup', express.json({ limit: '4400kb' }), backupRoutes); // restore pieces are bigger than 1 MB
+app.use('/api', sweepOffers);
 app.use('/api/books/import', express.json({ limit: '4400kb' })); // the Excel file travels as base64
 app.use(express.json({ limit: '1mb' }));
 

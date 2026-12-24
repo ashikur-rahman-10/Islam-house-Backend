@@ -1,3 +1,4 @@
+import { assertNotBelowCost } from './priceFloor.js';
 import { getCollections, runInTransaction } from '../config/db.js';
 import { AppError } from '../utils/AppError.js';
 import { computeSaleTotals, round2 } from './financeMath.js';
@@ -79,6 +80,7 @@ export async function editInvoice({ invoiceId, user, body }) {
     }
     const costed = d.lines.map((l) => ({ ...l, costTotal: costOfAllocations(allocByBook.get(String(l.bookId))) }));
     const totals = computeSaleTotals({ lines: costed, orderDiscount: d.orderDiscount, shippingFee: sale.shippingFee || 0 });
+    assertNotBelowCost(totals.items.map((i) => ({ title: i.titleSnapshot, lineTotal: i.lineTotal, cost: i.costTotal || (docById.get(String(i.bookId))?.purchaseCost || 0) * i.quantity })), d.orderDiscount);
 
     const received = round2((sale.paidAmount || 0) - (sale.refundedAmount || 0));
     if (received > totals.grandTotal) {

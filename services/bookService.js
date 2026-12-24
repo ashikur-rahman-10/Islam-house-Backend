@@ -4,6 +4,8 @@ import { getCollections } from '../config/db.js';
 import { BOOK_STATUSES, lifecycleChange } from '../config/bookLifecycle.js';
 import { AppError } from '../utils/AppError.js';
 import { directImageUrl } from '../utils/imageLink.js';
+import { belowCost, discountedPrice } from '../utils/priceRules.js';
+import { itemCosts } from './costService.js';
 import { escapeRegex, slugify, paging } from '../utils/helpers.js';
 import { buildSearchKey, buildSearchText, phoneticClauseKey, searchTokens } from '../utils/search.js';
 import { nextSequence } from './counterService.js';
@@ -187,6 +189,14 @@ async function normalizeComponents(components, selfId) {
   return components.map((c) => ({ bookId: c.bookId, quantity: c.quantity }));
 }
 
+/** MRP, sale price and wholesale price against each other and against the cost. */
+export function checkPrices(b, cost) {
+  if (b.salePrice != null && b.salePrice >= b.sellingPrice) throw new AppError(400, 'Sale price must be lower than the MRP');
+  if (belowCost(b.sellingPrice, cost)) throw new AppError(400, 'The MRP is below the cost price');
+  if (belowCost(b.salePrice, cost)) throw new AppError(400, 'The sale price is below the cost price. Reduce the discount.');
+  if (belowCost(b.wholesalePrice, cost)) throw new AppError(400, 'The wholesale price is below the cost price');
+}
+
 /** The stored shape of an item (used by the single entry form and the Excel import). */
 export function buildBookDoc(data, sku, components = []) {
   const now = new Date();
@@ -198,7 +208,8 @@ export function buildBookDoc(data, sku, components = []) {
     publisherId: data.publisherId || null, categoryIds: data.categoryIds || [],
     description: data.description || '', language: data.language || 'bn', edition: data.edition || '',
     pages: data.pages ?? null, binding: data.binding || 'paperback', coverImages: (data.coverImages || []).map(directImageUrl),
-    purchaseCost: data.purchaseCost ?? 0, sellingPrice: data.sellingPrice, salePrice: data.salePrice ?? null, wholesalePrice: data.wholesalePrice ?? null,
+    purchaseCost: data.purchaseCost ?? 0, sellingPrice: data.sellingPrice, salePrice: data.discountValue > 0 ? discountedPrice(data.sellingPrice, data.discountType, data.discountValue) : data.salePrice ?? null,
+    discountType: data.discountValue > 0 ? data.discountType : null, discountValue: data.discountValue > 0 ? data.discountValue : null, offer: null, wholesalePrice: data.wholesalePrice ?? null,
     status: 'active', reorderLevel: data.reorderLevel ?? 10, isPublished: data.isPublished ?? true, isFeatured: data.isFeatured ?? false, isPackage: data.isPackage ?? false, components,
     createdAt: now, updatedAt: now,
   };
@@ -210,7 +221,7 @@ export async function createBook(data) {
   const components = data.isPackage ? await normalizeComponents(data.components, null) : [];
   const sku = data.sku || `IB-${String(await nextSequence('sku')).padStart(6, '0')}`;
   const doc = buildBookDoc(data, sku, components);
-  if (doc.salePrice != null && doc.salePrice >= doc.sellingPrice) throw new AppError(400, 'Sale price must be lower than the selling price');
+  checkPrices(doc, doc.purchaseCost);
   const { insertedId } = await books.insertOne(doc);
   return { ...doc, _id: insertedId };
 }
@@ -234,9 +245,15 @@ export async function updateBook(id, patch) {
     set.searchText = buildSearchText(searchSource(merged));
     set.searchKey = buildSearchKey(searchSource(merged));
   }
-  const selling = set.sellingPrice ?? before.sellingPrice;
-  const sale = 'salePrice' in set ? set.salePrice : before.salePrice;
-  if (sale != null && sale >= selling) throw new AppError(400, 'Sale price must be lower than the selling price');
+  const next = { ...before, ...set };
+  // a discount decides the sale price, also when only the MRP changes
+  if (next.discountValue > 0) set.salePrice = next.salePrice = discountedPrice(next.sellingPrice, next.discountType, next.discountValue);
+  else if ('discountValue' in set) Object.assign(set, { discountType: null, discountValue: null });
+  // changing the price by hand ends the running offer
+  if (before.offer && (next.salePrice ?? null) !== (before.salePrice ?? null)) set.offer = null;
+  // only check against cost when a price or the cost is being changed, so other edits are never blocked
+  const priceChanged = ['sellingPrice', 'salePrice', 'wholesalePrice', 'purchaseCost'].some((k) => (next[k] ?? null) !== (before[k] ?? null));
+  if (priceChanged) checkPrices(next, (await itemCosts([next])).get(String(id)) ?? next.purchaseCost);
   const unset = {};
   if ('isbn' in set && !set.isbn) { delete set.isbn; unset.isbn = ''; }
   await books.updateOne({ _id: id }, { $set: set, ...(Object.keys(unset).length && { $unset: unset }) });

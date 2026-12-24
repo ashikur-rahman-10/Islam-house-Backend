@@ -1,3 +1,4 @@
+import { assertNotBelowCost } from './priceFloor.js';
 import { getCollections, runInTransaction } from '../config/db.js';
 import { pickPaymentAccount } from './paymentAccounts.js';
 import { P, hasPermission } from '../config/permissions.js';
@@ -53,6 +54,11 @@ export async function createOrder({ user, body }) {
     for (const l of [...lines].sort((a, b) => String(a.bookId).localeCompare(String(b.bookId)))) {
       reservations.push(...(await reserveLine(byId.get(String(l.bookId)), l.quantity, { session })));
     }
+
+    assertNotBelowCost(totals.items.map((i) => ({
+      title: i.titleSnapshot, lineTotal: i.lineTotal,
+      cost: reservations.filter((r) => String(r.forBookId ?? r.bookId) === String(i.bookId)).reduce((s, r) => s + r.quantity * (r.unitCost || 0), 0) || (byId.get(String(i.bookId)).purchaseCost || 0) * i.quantity,
+    })));
 
     const { number } = await nextNumber('order', 'ORD', { session });
     const now = new Date();
