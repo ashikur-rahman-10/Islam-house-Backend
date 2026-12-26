@@ -4,11 +4,11 @@ import { P } from '../config/permissions.js';
 import { requireAuth } from '../middleware/auth.js';
 import { authorize } from '../middleware/authorize.js';
 import { validate } from '../middleware/validate.js';
-import { adjustmentSchema } from '../validators/schemas.js';
+import { adjustmentSchema, bulkStockSchema } from '../validators/schemas.js';
 import { listBooks } from '../services/bookService.js';
 import { lowStock, stockListFiltered, stockSummary } from '../services/inventoryService.js';
 import { stockStatus } from '../config/stockStatus.js';
-import { adjustStock, checkConsistency, listBatches } from '../services/batchService.js';
+import { addStockBulk, adjustStock, checkConsistency, listBatches } from '../services/batchService.js';
 import { asyncHandler as h } from '../utils/asyncHandler.js';
 import { dhakaRange } from '../utils/dateRange.js';
 import { paging } from '../utils/helpers.js';
@@ -57,6 +57,10 @@ router.get('/consistency', h(async (_req, res) => res.json({ problems: await che
 // Corrections are new movements (never edits/deletes of history); increases create a costed batch
 router.post('/adjustments', authorize(P.STOCK_ADJUST), validate(adjustmentSchema), h(async (req, res) => {
   res.status(201).json(await adjustStock({ ...req.body, user: req.user }));
+}));
+
+router.post('/bulk-add', authorize(P.STOCK_ADJUST), validate(bulkStockSchema), h(async (req, res) => {
+  res.status(201).json(await addStockBulk({ ...req.body, user: req.user }));
 }));
 
 export default router;

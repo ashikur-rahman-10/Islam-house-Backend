@@ -6,7 +6,6 @@ import { computeSaleTotals, paymentStatusOf, round2 } from './financeMath.js';
 import { nextNumber } from './counterService.js';
 import { applyAllocations, consumeReserved, planForLine } from './batchService.js';
 import { averageCost, costOfAllocations } from './batchMath.js';
-import { effectivePrice } from './bookService.js';
 import { priceFor } from './pricing.js';
 import { assertNotBelowCost } from './priceFloor.js';
 import { featureEnabled } from './featureService.js';
@@ -147,7 +146,7 @@ export async function createPosSale({ user, body }) {
       const b = byId.get(String(i.bookId));
       if (!b) throw new AppError(404, 'An item in the cart no longer exists');
       if (['archived', 'inactive'].includes(b.status)) throw new AppError(409, `"${b.title}" is not available for sale`);
-      const listPrice = priceFor(b, priceList, effectivePrice);
+      const listPrice = priceFor(b, priceList, (x) => x.sellingPrice); // the counter starts from the MRP; discounts are given there
       let unitPrice = listPrice;
       if (i.unitPriceOverride !== undefined && i.unitPriceOverride !== listPrice) {
         if (!posSettings.pos?.allowPriceChange) throw new AppError(403, 'Changing a price at the POS is turned off in Settings');

@@ -6,7 +6,7 @@ import helmet from 'helmet';
 import { connectDB, closeDB } from './config/db.js';
 import { ensureDefaults } from './services/defaultsService.js';
 import { fixDriveCovers } from './services/coverLinkService.js';
-import { sweepOffers } from './services/offerService.js';
+import { refreshDiscountPrices, sweepOffers } from './services/offerService.js';
 import { initFirebaseAdmin } from './config/firebaseAdmin.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
 import authRoutes from './routes/auth.routes.js';
@@ -56,6 +56,7 @@ const getReady = () => {
       await step('database', () => connectDB());
       await step('database', () => ensureDefaults());
       await step('database', () => fixDriveCovers());
+      await step('database', () => refreshDiscountPrices());
     })();
     ready.catch(() => { ready = undefined; }); // retry on the next request
   }

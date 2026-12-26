@@ -245,3 +245,10 @@ export const discountSchema = z.object({
     name: z.string().trim().max(80).optional(), endsOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   }).strict().refine((b) => b.remove || (b.type && b.value), { message: 'Choose a discount' }),
 });
+
+export const bulkStockSchema = z.object({
+  body: z.object({
+    reason: z.string().trim().min(3).max(300),
+    items: z.array(z.object({ bookId: oid, quantity: z.number().int().min(1).max(100000), unitCost: positive }).strict()).min(1).max(100),
+  }).strict(),
+});

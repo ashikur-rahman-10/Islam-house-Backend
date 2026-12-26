@@ -6,7 +6,7 @@ import path from 'node:path';
 
 const dir = path.resolve('routes');
 const PUBLIC = new Set([
-  'GET books.routes.js /', 'GET books.routes.js /bestsellers', 'GET books.routes.js /:slug',
+  'GET books.routes.js /', 'GET books.routes.js /bestsellers', 'GET books.routes.js /:slug', 'GET books.routes.js /prices',
   'GET catalog.routes.js /:type', 'GET settings.routes.js /public', 'GET invoices.routes.js /verify/:token',
   'POST support.routes.js /',
   'GET banners.routes.js /',

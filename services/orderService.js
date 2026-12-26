@@ -1,3 +1,4 @@
+import { STAFF_ROLES } from '../config/permissions.js';
 import { assertNotBelowCost } from './priceFloor.js';
 import { getCollections, runInTransaction } from '../config/db.js';
 import { pickPaymentAccount } from './paymentAccounts.js';
@@ -29,6 +30,7 @@ const shippingFor = (settings, area = '') =>
   /dhaka|ঢাকা/i.test(area) ? settings.shipping.insideDhaka : settings.shipping.outsideDhaka;
 
 export async function createOrder({ user, body }) {
+  if (STAFF_ROLES.includes(user.role)) throw new AppError(403, 'Staff accounts cannot order from the website. Use the POS.');
   const { customers, orders, books } = getCollections();
   const customer = await customers.findOne({ userId: user._id });
   if (!customer) throw new AppError(403, 'A customer account is required to place an order');

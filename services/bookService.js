@@ -273,3 +273,11 @@ export async function setBookStatus(id, status) {
   await books.updateOne({ _id: id }, { $set: change.set, ...(Object.keys(change.unset).length && { $unset: change.unset }) });
   return { before, after: await books.findOne({ _id: id }) };
 }
+
+/** ids = comma separated. Only what is needed to refresh a cart. */
+export async function currentPrices(ids, { staff = false } = {}) {
+  const list = [...new Set(ids.split(',').filter((x) => /^[a-f0-9]{24}$/i.test(x)))].slice(0, 100);
+  if (!list.length) return { items: [] };
+  const rows = await getCollections().books.find({ _id: { $in: list.map((x) => new ObjectId(x)) }, ...(!staff && { isPublished: true, status: { $nin: ['archived', 'inactive'] } }) }, { projection: { sellingPrice: 1, salePrice: 1, wholesalePrice: 1 } }).toArray();
+  return { items: rows.map((b) => ({ _id: b._id, sellingPrice: b.sellingPrice, price: effectivePrice(b) })) };
+}

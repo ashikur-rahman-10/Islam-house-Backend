@@ -73,3 +73,14 @@ export async function sweepOffers(req, res, next) {
   }
   next();
 }
+
+/** Saved sale prices that come from a discount are worked out again, so they follow the current rounding rule. */
+export async function refreshDiscountPrices() {
+  const { books } = getCollections();
+  const rows = await books.find({ discountValue: { $gt: 0 } }, { projection: { sellingPrice: 1, salePrice: 1, discountType: 1, discountValue: 1, purchaseCost: 1 } }).toArray();
+  const writes = rows.map((b) => ({ b, price: discountedPrice(b.sellingPrice, b.discountType, b.discountValue) }))
+    .filter(({ b, price }) => price !== null && price !== b.salePrice && !belowCost(price, b.purchaseCost))
+    .map(({ b, price }) => ({ updateOne: { filter: { _id: b._id, salePrice: b.salePrice }, update: { $set: { salePrice: price } } } }));
+  if (writes.length) await books.bulkWrite(writes);
+  return writes.length;
+}

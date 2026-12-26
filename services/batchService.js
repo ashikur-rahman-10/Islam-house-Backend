@@ -276,3 +276,23 @@ export async function checkConsistency() {
   for (const r of inv.values()) if (r.quantityOnHand !== 0 || r.quantityReserved !== 0) problems.push({ bookId: r.bookId, batches: null, inventory: { onHand: r.quantityOnHand, reserved: r.quantityReserved } });
   return problems;
 }
+
+/** New stock for many items at once. All rows are saved, or none. */
+export async function addStockBulk({ items, reason, user }) {
+  const { books } = getCollections();
+  if (new Set(items.map((i) => String(i.bookId))).size !== items.length) throw new AppError(400, 'The same item is in the list twice');
+  return runInTransaction(async (session) => {
+    const docs = await books.find({ _id: { $in: items.map((i) => i.bookId) } }, { session }).toArray();
+    const byId = new Map(docs.map((d) => [String(d._id), d]));
+    let units = 0;
+    for (const row of items) {
+      const book = byId.get(String(row.bookId));
+      if (!book) throw new AppError(404, 'An item in the list no longer exists');
+      if (isCombo(book)) throw new AppError(400, `"${book.title}" is a combo: it has no stock of its own`);
+      await receiveBatch({ bookId: book._id, quantity: row.quantity, unitCost: row.unitCost, userId: user._id, session, source: 'adjustment', reason });
+      units += row.quantity;
+    }
+    await logAudit({ actorId: user._id, action: 'stock.bulk_added', entityType: 'book', after: { items: items.length, units }, reason }, { session });
+    return { items: items.length, units };
+  });
+}
