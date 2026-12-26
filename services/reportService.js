@@ -5,6 +5,7 @@ import { dhakaRange, monthStartDhaka, todayDhaka } from '../utils/dateRange.js';
 import { round2 } from './financeMath.js';
 import { stockMap, stockOf, lowStock } from './inventoryService.js';
 import { supplierBalances } from './purchaseService.js';
+import { isCombo } from '../config/combo.js';
 
 const DAY = { $dateToString: { format: '%Y-%m-%d', date: '$finalizedAt', timezone: 'Asia/Dhaka' } };
 const r2 = (n) => round2(n || 0);
@@ -103,16 +104,19 @@ export async function duesReport() {
 
 export async function stockReport() {
   const { books, inventoryBatches, damagedStock } = getCollections();
-  const all = await books.find({}, { projection: { title: 1, sku: 1, sellingPrice: 1, reorderLevel: 1 } }).sort({ title: 1 }).toArray();
+  // a combo holds no stock of its own (its items are already counted), so it is left out
+  const every = (await books.find({}, { projection: { title: 1, sku: 1, sellingPrice: 1, reorderLevel: 1, status: 1, isPackage: 1, components: 1 } }).sort({ title: 1 }).toArray()).filter((b) => !isCombo(b));
   const [map, val, dmg] = await Promise.all([
-    stockMap(all.map((b) => b._id)),
+    stockMap(every.map((b) => b._id)),
     inventoryBatches.aggregate([{ $group: { _id: '$bookId', value: { $sum: { $multiply: ['$quantityRemaining', '$landedUnitCost'] } }, batches: { $sum: { $cond: [{ $gt: ['$quantityRemaining', 0] }, 1, 0] } } } }]).toArray(),
     damagedStock.aggregate([{ $match: { status: 'quarantine' } }, { $group: { _id: '$bookId', qty: { $sum: '$quantity' } } }]).toArray(),
   ]);
   const V = new Map(val.map((x) => [String(x._id), x])); const D = new Map(dmg.map((x) => [String(x._id), x.qty]));
+  // an archived item is listed only while copies of it are still on the shelf
+  const all = every.filter((b) => b.status !== 'archived' || stockOf(map, b._id).onHand > 0);
   const rows = all.map((b) => {
     const s = stockOf(map, b._id); const v = V.get(String(b._id));
-    return { sku: b.sku, title: b.title, onHand: s.onHand, reserved: s.reserved, available: s.available, activeBatches: v?.batches || 0, avgUnitCost: s.onHand ? r2((v?.value || 0) / s.onHand) : 0, stockValue: r2(v?.value), retailValue: r2(s.onHand * b.sellingPrice), damagedHeld: D.get(String(b._id)) || 0, reorderLevel: b.reorderLevel, low: s.available <= b.reorderLevel };
+    return { sku: b.sku, title: b.title, onHand: s.onHand, reserved: s.reserved, available: s.available, activeBatches: v?.batches || 0, avgUnitCost: s.onHand ? r2((v?.value || 0) / s.onHand) : 0, stockValue: r2(v?.value), retailValue: r2(s.onHand * b.sellingPrice), damagedHeld: D.get(String(b._id)) || 0, reorderLevel: b.reorderLevel, low: b.status !== 'archived' && s.available <= b.reorderLevel };
   });
   return {
     summary: { titles: rows.length, unitsOnHand: rows.reduce((s, r) => s + r.onHand, 0), stockValueAtCost: r2(rows.reduce((s, r) => s + r.stockValue, 0)), retailValue: r2(rows.reduce((s, r) => s + r.retailValue, 0)), lowStockTitles: rows.filter((r) => r.low).length, damagedUnitsHeld: rows.reduce((s, r) => s + r.damagedHeld, 0) },

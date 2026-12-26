@@ -50,7 +50,7 @@ export async function stockListFiltered({ q = '', stock = '', page = 1, limit = 
 }
 
 export async function lowStock() {
-  const all = (await getCollections().books.find({}, { projection: { title: 1, sku: 1, reorderLevel: 1, isPackage: 1, components: 1 } }).toArray()).filter((b) => !isCombo(b)); // a combo's items raise their own alert
+  const all = (await getCollections().books.find({ status: { $ne: 'archived' } }, { projection: { title: 1, sku: 1, reorderLevel: 1, isPackage: 1, components: 1 } }).toArray()).filter((b) => !isCombo(b)); // a combo's items raise their own alert
   const map = await stockMap(all.map((b) => b._id));
   return all
     .map((b) => ({ ...b, ...stockOf(map, b._id) }))

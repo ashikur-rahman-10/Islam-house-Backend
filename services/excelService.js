@@ -10,8 +10,10 @@ export async function reportToXlsx(title, report) {
   for (const [name, rows] of Object.entries(report.tables || {})) {
     const ws = wb.addWorksheet(name.slice(0, 30));
     if (!rows.length) continue;
-    ws.columns = Object.keys(rows[0]).map((key) => ({ header: key, key, width: 18 }));
-    rows.forEach((r) => ws.addRow(r));
+    // database ids mean nothing to a reader and would show as objects
+    const keys = Object.keys(rows[0]).filter((k) => !/(^_id$|Id$)/.test(k));
+    ws.columns = keys.map((key) => ({ header: key, key, width: 18 }));
+    rows.forEach((r) => ws.addRow(Object.fromEntries(keys.map((k) => [k, r[k]]))));
     ws.getRow(1).font = { bold: true };
   }
   return wb.xlsx.writeBuffer();

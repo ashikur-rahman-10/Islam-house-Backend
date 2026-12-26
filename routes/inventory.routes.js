@@ -1,3 +1,4 @@
+import { lastCosts } from '../services/costService.js';
 import { Router } from 'express';
 import { getCollections } from '../config/db.js';
 import { P } from '../config/permissions.js';
@@ -55,6 +56,9 @@ router.get('/batches', h(async (req, res) => {
 router.get('/consistency', h(async (_req, res) => res.json({ problems: await checkConsistency() })));
 
 // Corrections are new movements (never edits/deletes of history); increases create a costed batch
+// the cost of last time, to pre-fill the forms that add stock
+router.get('/last-costs', authorize(P.STOCK_ADJUST, P.PURCHASES_MANAGE), h(async (req, res) => res.json(await lastCosts(req.query.ids))));
+
 router.post('/adjustments', authorize(P.STOCK_ADJUST), validate(adjustmentSchema), h(async (req, res) => {
   res.status(201).json(await adjustStock({ ...req.body, user: req.user }));
 }));
