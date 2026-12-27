@@ -77,7 +77,7 @@ export async function finalizeSale({
     saleChannel: channel, status: 'finalized',
     items: totals.items.map((i) => ({
       bookId: i.bookId, titleSnapshot: i.titleSnapshot, skuSnapshot: i.skuSnapshot, quantity: i.quantity,
-      unitPrice: i.unitPrice, discountAmount: i.discountAmount, mrpSnapshot: i.mrpSnapshot ?? docById.get(String(i.bookId))?.sellingPrice ?? i.unitPrice,
+      unitPrice: i.unitPrice, discountAmount: i.discountAmount, billShare: i.billShare, mrpSnapshot: i.mrpSnapshot ?? docById.get(String(i.bookId))?.sellingPrice ?? i.unitPrice,
       unitCostSnapshot: isCombo(docById.get(String(i.bookId))) ? round2(i.costTotal / i.quantity) : averageCost(allocByBook.get(String(i.bookId))), lineTotal: i.lineTotal, costTotal: i.costTotal,
       // for a combo each allocation also says WHICH item it came from, and the sale line remembers what was inside it
       batchAllocations: allocByBook.get(String(i.bookId)).map(({ batchId, quantity, unitCost, bookId }) => ({ batchId, quantity, unitCost, ...(isCombo(docById.get(String(i.bookId))) && { bookId }) })),

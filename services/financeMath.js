@@ -28,13 +28,15 @@ export function computeSaleTotals({ lines, orderDiscount = 0, shippingFee = 0 })
   if (extra < 0 || extra > totalNet) throw bad('Discount cannot exceed the sale total');
 
   if (extra > 0 && totalNet > 0) {
+    // whole taka stays whole: a bill discount is shared in taka (not paisa) when the amounts have no paisa
+    const step = extra % 100 === 0 && items.every((i) => i._net % 100 === 0) ? 100 : 1;
     let allocated = 0;
-    items.forEach((i) => { i._share = Math.floor((extra * i._net) / totalNet); allocated += i._share; });
+    items.forEach((i) => { i._share = Math.floor((extra * i._net) / totalNet / step) * step; allocated += i._share; });
     let rem = extra - allocated;
     for (const i of items) {
       if (rem <= 0) break;
       const room = i._net - i._share;
-      const add = Math.min(room, rem);
+      const add = Math.min(room, rem, step);
       i._share += add; rem -= add;
     }
   }
@@ -46,6 +48,7 @@ export function computeSaleTotals({ lines, orderDiscount = 0, shippingFee = 0 })
     return {
       ...rest,
       discountAmount: fromCents(discountCents),
+      billShare: fromCents(share), // this line's part of the bill discount (included in discountAmount)
       lineTotal: fromCents(_gross - discountCents),
       costTotal: i.costTotal !== undefined ? round2(i.costTotal) : round2(l_cost(i) * i.quantity),
     };
@@ -90,7 +93,9 @@ export function computeReturnSettlement({ grandTotal, returnedAmount = 0, paidAm
 export function lineRefund({ lineTotal, qtySold, alreadyReturnedQty, alreadyRefunded, qty }) {
   if (alreadyReturnedQty + qty > qtySold) throw bad('Return quantity exceeds quantity sold');
   if (alreadyReturnedQty + qty === qtySold) return fromCents(toCents(lineTotal) - toCents(alreadyRefunded));
-  return fromCents(Math.round((toCents(lineTotal) * qty) / qtySold));
+  const total = toCents(lineTotal);
+  const step = total % 100 === 0 ? 100 : 1; // refunds of whole-taka lines are whole taka too
+  return fromCents(Math.round((total * qty) / qtySold / step) * step);
 }
 
 /** Weighted-average purchase cost after receiving stock */

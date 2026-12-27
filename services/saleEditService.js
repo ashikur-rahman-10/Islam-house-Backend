@@ -9,7 +9,6 @@ import { resolveDiscounts } from './discountPolicy.js';
 import { logAudit } from './auditService.js';
 import { employeeSnapshot } from '../config/employeeAuth.js';
 import { isCombo } from '../config/combo.js';
-import { effectivePrice } from './bookService.js';
 import { priceFor } from './pricing.js';
 import { checkInvoiceEdit } from '../config/invoiceEdit.js';
 import { P, hasPermission } from '../config/permissions.js';
@@ -54,7 +53,7 @@ export async function editInvoice({ invoiceId, user, body }) {
       if (!old && ['archived', 'inactive'].includes(b.status)) throw new AppError(409, `"${b.title}" is not available for sale`);
       return {
         bookId: b._id, quantity: i.quantity, discountAmount: i.discountAmount || 0, discountPercent: i.discountPercent || 0,
-        unitPrice: old ? old.unitPrice : priceFor(b, priceList, effectivePrice),
+        unitPrice: old ? old.unitPrice : priceFor(b, priceList, (x) => x.sellingPrice), // from the MRP, like the POS
         titleSnapshot: old ? old.titleSnapshot : b.title, skuSnapshot: old ? old.skuSnapshot : b.sku,
         mrpSnapshot: old ? (old.mrpSnapshot ?? b.sellingPrice ?? old.unitPrice) : b.sellingPrice,
       };
@@ -95,7 +94,7 @@ export async function editInvoice({ invoiceId, user, body }) {
       const combo = isCombo(doc);
       return {
         bookId: i.bookId, titleSnapshot: i.titleSnapshot, skuSnapshot: i.skuSnapshot, quantity: i.quantity,
-        unitPrice: i.unitPrice, discountAmount: i.discountAmount, mrpSnapshot: i.mrpSnapshot ?? doc.sellingPrice ?? i.unitPrice,
+        unitPrice: i.unitPrice, discountAmount: i.discountAmount, billShare: i.billShare, mrpSnapshot: i.mrpSnapshot ?? doc.sellingPrice ?? i.unitPrice,
         unitCostSnapshot: combo ? round2(i.costTotal / i.quantity) : averageCost(allocs), lineTotal: i.lineTotal, costTotal: i.costTotal,
         batchAllocations: allocs.map(({ batchId, quantity, unitCost, bookId }) => ({ batchId, quantity, unitCost, ...(combo && { bookId }) })),
         ...(combo && { components: doc.components.map((c) => ({ bookId: c.bookId, titleSnapshot: innerTitle.get(String(c.bookId)) || '', quantityPerUnit: c.quantity })) }),
