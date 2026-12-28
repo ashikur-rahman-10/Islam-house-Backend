@@ -1,6 +1,9 @@
 
 {
   "version": 2,
+  "crons": [
+    { "path": "/api/cron/monthly-backup", "schedule": "10 18 * * *" }
+  ],
   "rewrites": [
     {
       "source": "/(.*)",

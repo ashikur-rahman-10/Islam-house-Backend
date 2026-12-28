@@ -22,6 +22,7 @@ export async function applySaleDelta(saleId, { paid = 0, refunded = 0, returned 
         paidAmount: roundExpr({ $add: ['$paidAmount', paid] }),
         refundedAmount: roundExpr({ $add: ['$refundedAmount', refunded] }),
         returnedAmount: roundExpr({ $add: ['$returnedAmount', returned] }),
+        updatedAt: '$$NOW',
       } },
       { $set: { dueAmount: dueExpr } },
       { $set: { paymentStatus: { $cond: [{ $lte: ['$dueAmount', 0] }, 'paid', { $cond: [{ $gt: ['$paidAmount', 0] }, 'partial', 'unpaid'] }] } } },
@@ -34,7 +35,7 @@ export async function applySaleDelta(saleId, { paid = 0, refunded = 0, returned 
 async function applyOrderPaid(orderId, delta, session) {
   if (!orderId) return;
   await getCollections().orders.updateOne({ _id: orderId }, [
-    { $set: { paidAmount: roundExpr({ $add: [{ $ifNull: ['$paidAmount', 0] }, delta] }) } },
+    { $set: { paidAmount: roundExpr({ $add: [{ $ifNull: ['$paidAmount', 0] }, delta] }), updatedAt: '$$NOW' } },
     { $set: { paymentStatus: { $cond: [{ $gte: ['$paidAmount', '$grandTotal'] }, 'paid', { $cond: [{ $gt: ['$paidAmount', 0] }, 'partial', 'unpaid'] }] } } },
   ], { session });
 }

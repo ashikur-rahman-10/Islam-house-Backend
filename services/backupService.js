@@ -6,6 +6,7 @@ import { verifyPassword } from '../utils/password.js';
 import { STAFF_ROLES } from '../config/permissions.js';
 import { logAudit } from './auditService.js';
 import { ensureDefaults } from './defaultsService.js';
+import { lastChange, rangeFilter } from './backupRange.js';
 import { firebaseAuth } from '../config/firebaseAdmin.js';
 
 const { EJSON } = BSON;
@@ -73,9 +74,9 @@ export async function backupOverview() {
 }
 
 /** One slice of one collection, as canonical EJSON so ObjectIds and dates survive the round trip. `done` = nothing left. */
-export async function exportPage(name, skip) {
+export async function exportPage(name, skip, range) {
   if (!BACKUP_COLLECTIONS.includes(name)) throw new AppError(404, 'Unknown collection');
-  const cursor = getDb().collection(name).find({}).sort({ _id: 1 }).skip(skip);
+  const cursor = getDb().collection(name).find(rangeFilter(name, range)).sort({ _id: 1 }).skip(skip);
   const docs = [];
   let bytes = 0;
   let done = true;
@@ -90,24 +91,27 @@ export async function exportPage(name, skip) {
 }
 
 /** Start of a restore: after the checks, every data collection is emptied; the file's data is then sent in pieces. */
-export async function restoreStart({ confirm, collections, ...who }) {
+export async function restoreStart({ confirm, collections, merge = false, ...who }) {
   if (confirm !== RESTORE_PHRASE) throw new AppError(400, `Type ${RESTORE_PHRASE} to confirm`);
   if (!Array.isArray(collections) || !collections.length) throw new AppError(400, 'The file has no data to restore');
   const bad = collections.find((n) => !BACKUP_COLLECTIONS.includes(n));
   if (bad) throw new AppError(400, `"${bad}" is not a data collection`);
   await confirmIdentity(who);
   const db = getDb();
+  if (merge) return; // a date-wise file only adds and updates: nothing is emptied
   // ONLY what the file contains is replaced (a partial backup never touches the rest).
   // The accounts (users) stay until the end: the person doing the restore must remain signed in while the pieces arrive.
   for (const name of collections) if (name !== 'users') await db.collection(name).deleteMany({});
 }
 
-export async function restoreChunk({ collection, docs }) {
+export async function restoreChunk({ collection, docs, merge = false }) {
   if (!BACKUP_COLLECTIONS.includes(collection)) throw new AppError(400, `"${collection}" is not a data collection`);
   if (!Array.isArray(docs)) throw new AppError(400, 'docs must be a list');
   if (!docs.length) return { inserted: 0 };
   const real = docs.map((d) => EJSON.deserialize(d, { relaxed: false }));
+  if (merge) return mergeDocs(collection, real);
   if (collection === 'users') {
+    await keepPasswords(real);
     // accounts are put back one by one (replace or add), never wiped first
     await getDb().collection('users').bulkWrite(real.map((d) => ({ replaceOne: { filter: { _id: d._id }, replacement: d, upsert: true } })), { ordered: false });
   } else {
@@ -118,16 +122,52 @@ export async function restoreChunk({ collection, docs }) {
   return { inserted: real.length };
 }
 
-export async function restoreFinish({ user, counts, userIds }) {
+// a file without password hashes must never wipe the passwords that are saved
+async function keepPasswords(docs) {
+  const missing = docs.filter((d) => !d.passwordHash);
+  if (!missing.length) return;
+  const saved = await getDb().collection('users').find({ _id: { $in: missing.map((d) => d._id) }, passwordHash: { $exists: true } }, { projection: { passwordHash: 1 } }).toArray();
+  const hashes = new Map(saved.map((d) => [String(d._id), d.passwordHash]));
+  for (const d of missing) if (hashes.has(String(d._id))) d.passwordHash = hashes.get(String(d._id));
+}
+
+// Date-wise restore: missing records are added, a record is replaced only when the file's copy changed later. Nothing is deleted.
+async function mergeDocs(collection, docs) {
+  const col = getDb().collection(collection);
+  if (collection === 'invoiceCounters') { // numbering only ever moves forward
+    for (const { _id, lastNumber = 0, ...rest } of docs) await col.updateOne({ _id }, { $max: { lastNumber }, $setOnInsert: rest }, { upsert: true });
+    return { inserted: docs.length, skipped: 0 };
+  }
+  // a warehouse or account made automatically, and not used yet, gives way to the one in the file
+  if (collection === 'warehouses' && !(await getDb().collection('inventory').findOne({}))) await col.deleteMany({ auto: true, _id: { $nin: docs.map((d) => d._id) } });
+  if (collection === 'accounts' && !(await getDb().collection('financialTransactions').findOne({}))) await col.deleteMany({ auto: true, _id: { $nin: docs.map((d) => d._id) } });
+  const saved = new Map((await col.find({ _id: { $in: docs.map((d) => d._id) } }).toArray()).map((d) => [String(d._id), d]));
+  const newer = docs.filter((d) => saved.has(String(d._id)) && lastChange(d) > lastChange(saved.get(String(d._id))));
+  const fresh = docs.filter((d) => !saved.has(String(d._id)));
+  if (collection === 'users') await keepPasswords(newer);
+  const ops = [...fresh.map((d) => ({ insertOne: { document: d } })), ...newer.map((d) => ({ replaceOne: { filter: { _id: d._id }, replacement: d } }))];
+  let skipped = 0;
+  if (ops.length) {
+    try { await col.bulkWrite(ops, { ordered: false }); } catch (e) {
+      if (!e.writeErrors) throw e;
+      const errors = [e.writeErrors].flat();
+      if (errors.some((w) => w.code !== 11000)) throw e;
+      skipped = errors.length; // the same number / name is already used by another record
+    }
+  }
+  return { inserted: ops.length - skipped, skipped };
+}
+
+export async function restoreFinish({ user, counts, userIds, merge = false }) {
   const db = getDb();
-  if (Array.isArray(userIds) && userIds.length) {
+  if (!merge && Array.isArray(userIds) && userIds.length) {
     // accounts that are not in the backup are removed now (if that includes you, you sign in again with one that is)
     const keep = userIds.map((x) => EJSON.deserialize(x, { relaxed: false }));
     await db.collection('users').deleteMany({ _id: { $nin: keep } });
   }
-  for (const name of EPHEMERAL) await db.collection(name).deleteMany({}); // everyone must sign in again
+  if (!merge) for (const name of EPHEMERAL) await db.collection(name).deleteMany({}); // everyone must sign in again
   await ensureDefaults(); // the backup may not have had a warehouse or payment accounts
-  await logAudit({ actorId: user._id, action: 'data.restored', entityType: 'system', after: { collections: counts } });
+  await logAudit({ actorId: user._id, action: merge ? 'data.merged' : 'data.restored', entityType: 'system', after: { collections: counts } });
 }
 
 /**

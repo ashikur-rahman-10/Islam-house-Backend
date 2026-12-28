@@ -7,6 +7,8 @@ import { connectDB, closeDB } from './config/db.js';
 import { ensureDefaults } from './services/defaultsService.js';
 import { fixDriveCovers } from './services/coverLinkService.js';
 import { refreshDiscountPrices, sweepOffers } from './services/offerService.js';
+import { runMonthlyBackup } from './services/monthlyBackupService.js';
+import { timingSafeEqual } from 'node:crypto';
 import { initFirebaseAdmin } from './config/firebaseAdmin.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
 import authRoutes from './routes/auth.routes.js';
@@ -77,6 +79,14 @@ app.use('/api', async (_req, res, next) => {
   try { await getReady(); next(); } catch (e) { console.error('Startup failed:', e.message); res.status(503).json({ message: 'Server is not ready. Please try again shortly.' }); }
 });
 
+// Called once a day by the host's scheduler (vercel.json). CRON_SECRET proves it is the scheduler.
+app.get('/api/cron/monthly-backup', async (req, res) => {
+  const want = Buffer.from(`Bearer ${process.env.CRON_SECRET || ''}`);
+  const got = Buffer.from(String(req.headers.authorization || ''));
+  if (!process.env.CRON_SECRET || got.length !== want.length || !timingSafeEqual(got, want)) return res.status(401).json({ message: 'Not allowed' });
+  res.json(await runMonthlyBackup().catch(() => ({ sent: false, reason: 'failed' })));
+});
+
 // the upload route needs a bigger body limit, so it is mounted BEFORE the global 1 MB parser
 app.use('/api/uploads', express.json({ limit: '4400kb' }), uploadsRoutes); // Vercel rejects request bodies over 4.5 MB
 app.use('/api/backup', express.json({ limit: '4400kb' }), backupRoutes); // restore pieces are bigger than 1 MB
@@ -126,6 +136,10 @@ if (!process.env.VERCEL) {
   getReady()
     .then(() => {
       const server = app.listen(port, () => console.log(`API running on http://localhost:${port}`));
+      // a normal server has no outside scheduler: look every hour (it sends once a month)
+      const monthly = () => runMonthlyBackup().catch((e) => console.error('Monthly backup:', e.message));
+      setTimeout(monthly, 30000).unref();
+      setInterval(monthly, 3600000).unref();
       const shutdown = () => server.close(async () => { await closeDB(); process.exit(0); });
       process.on('SIGINT', shutdown);
       process.on('SIGTERM', shutdown);

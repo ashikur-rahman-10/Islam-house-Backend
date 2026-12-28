@@ -17,8 +17,9 @@ export async function listCategories(user) {
   const doc = await settings.findOne({ _id: EXPENSE_CATEGORY_DOC });
   const s = await getSettings();
   return {
-    categories: [...DEFAULT_EXPENSE_CATEGORIES, ...(doc?.categories || []).filter((c) => !DEFAULT_EXPENSE_CATEGORIES.includes(c))],
+    categories: [...new Set([...DEFAULT_EXPENSE_CATEGORIES.filter((c) => !(doc?.removed || []).includes(c)), ...(doc?.categories || [])])],
     canAdd: hasPermission(user, P.EXPENSE_CATEGORIES),
+    canRename: hasPermission(user, P.EXPENSE_CATEGORY_EDIT),
     ownerWithdrawalEnabled: s.expense?.ownerWithdrawalEnabled !== false,
   };
 }
@@ -31,6 +32,29 @@ export async function addCategory({ user, name }) {
   await getCollections().settings.updateOne({ _id: EXPENSE_CATEGORY_DOC }, { $addToSet: { categories: value }, $set: { updatedAt: new Date() } }, { upsert: true });
   await logAudit({ actorId: user._id, action: 'expense.category_added', entityType: 'expense_category', after: { name: value } });
   return { name: value };
+}
+
+/** Corrects a category name; expenses already written under the old name move with it. merge = join an existing one. */
+export async function renameCategory({ user, from, to, merge = false }) {
+  const oldName = normalizeCategory(from);
+  const value = normalizeCategory(to);
+  if (!value || value === 'owner_withdrawal') throw new AppError(400, 'Category name must be 2-30 characters');
+  const { categories } = await listCategories(user);
+  if (!categories.includes(oldName)) throw new AppError(404, 'That category no longer exists');
+  if (value === oldName) throw new AppError(400, 'The name has not changed');
+  if (categories.includes(value) && !merge) throw new AppError(409, `"${value}" already exists`);
+  return runInTransaction(async (session) => {
+    const { settings, expenses } = getCollections();
+    const doc = await settings.findOne({ _id: EXPENSE_CATEGORY_DOC }, { session });
+    const custom = new Set((doc?.categories || []).filter((c) => c !== oldName));
+    const removed = new Set((doc?.removed || []).filter((c) => c !== value));
+    if (DEFAULT_EXPENSE_CATEGORIES.includes(oldName)) removed.add(oldName);
+    if (!DEFAULT_EXPENSE_CATEGORIES.includes(value)) custom.add(value);
+    await settings.updateOne({ _id: EXPENSE_CATEGORY_DOC }, { $set: { categories: [...custom], removed: [...removed], updatedAt: new Date() } }, { upsert: true, session });
+    const moved = (await expenses.updateMany({ category: oldName }, { $set: { category: value, updatedAt: new Date() } }, { session })).modifiedCount;
+    await logAudit({ actorId: user._id, action: 'expense.category_renamed', entityType: 'expense_category', before: { name: oldName }, after: { name: value, expenses: moved } }, { session });
+    return { name: value, moved };
+  });
 }
 
 export async function createExpense({ user, body }) {

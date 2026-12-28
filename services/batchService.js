@@ -119,7 +119,7 @@ export async function applyAllocations({ allocations, type = 'sale', referenceTy
   for (const a of allocations) {
     const res = await inventoryBatches.updateOne(
       { _id: a.batchId, $expr: { $gte: [{ $subtract: ['$quantityRemaining', '$quantityReserved'] }, a.quantity] } },
-      [{ $set: { quantityRemaining: { $subtract: ['$quantityRemaining', a.quantity] } } }, { $set: { status } }],
+      [{ $set: { quantityRemaining: { $subtract: ['$quantityRemaining', a.quantity] }, updatedAt: '$$NOW' } }, { $set: { status } }],
       { session },
     );
     if (!res.matchedCount) throw new AppError(409, 'Insufficient stock in batch', { batchId: String(a.batchId) });
@@ -135,7 +135,7 @@ export async function reserveFifo(bookId, qty, { session }) {
   for (const a of allocations) {
     const res = await inventoryBatches.updateOne(
       { _id: a.batchId, $expr: { $gte: [{ $subtract: ['$quantityRemaining', '$quantityReserved'] }, a.quantity] } },
-      { $inc: { quantityReserved: a.quantity } }, { session },
+      { $inc: { quantityReserved: a.quantity }, $set: { updatedAt: new Date() } }, { session },
     );
     if (!res.matchedCount) throw new AppError(409, 'Not enough stock available', { bookId: String(bookId) });
   }
@@ -146,7 +146,7 @@ export async function reserveFifo(bookId, qty, { session }) {
 export async function releaseAllocations(allocations, { session }) {
   const { inventoryBatches } = getCollections();
   for (const a of allocations) {
-    const res = await inventoryBatches.updateOne({ _id: a.batchId, quantityReserved: { $gte: a.quantity } }, { $inc: { quantityReserved: -a.quantity } }, { session });
+    const res = await inventoryBatches.updateOne({ _id: a.batchId, quantityReserved: { $gte: a.quantity } }, { $inc: { quantityReserved: -a.quantity }, $set: { updatedAt: new Date() } }, { session });
     if (!res.matchedCount) throw new AppError(409, 'Reservation not found - stock data is inconsistent', { batchId: String(a.batchId) });
   }
   for (const { bookId, q } of sumByBook(allocations)) await bumpInventory(bookId, { reserved: -q }, session);

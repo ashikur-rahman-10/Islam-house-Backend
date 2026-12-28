@@ -33,6 +33,7 @@ export const P = {
   PAYMENTS_VIEW: 'payments.view',
   EXPENSES_MANAGE: 'expenses.manage',
   EXPENSES_VIEW: 'expenses.view',
+  EXPENSE_CATEGORY_EDIT: 'expenses.categories.edit',
   PROFIT_VIEW: 'profit.view',
   STOCK_VIEW: 'stock.view',
   STOCK_ADJUST: 'stock.adjust',
@@ -168,7 +169,7 @@ export const PERMISSION_CATALOG = [
   { id: 'customers', label: 'Customers', permissions: [[P.CUSTOMERS_EDIT, 'Edit customer profiles']] },
   { id: 'payments', label: 'Payments & expenses', permissions: [
     [P.PAYMENTS_COLLECT, 'Collect any payment'], [P.PAYMENTS_COLLECT_OWN, 'Collect payments on own sales'], [P.PAYMENTS_VIEW, 'View payments and accounts'],
-    [P.EXPENSES_VIEW, 'View expenses'], [P.EXPENSES_MANAGE, 'Record and void expenses'], [P.EXPENSE_CATEGORIES, 'Add new expense categories'],
+    [P.EXPENSES_VIEW, 'View expenses'], [P.EXPENSES_MANAGE, 'Record and void expenses'], [P.EXPENSE_CATEGORIES, 'Add new expense categories'], [P.EXPENSE_CATEGORY_EDIT, 'Correct the name of expense categories'],
   ] },
   { id: 'reports', label: 'Reports', permissions: [
     [P.REPORTS_OWN_SALES, 'Own sales report'], [P.REPORTS_TEAM_SALES, 'Team sales reports'], [P.REPORTS_SALES, 'All-employee sales reports'], [P.REPORTS_CASHBANK, 'See cash and bank balances'], [P.REPORTS_FINANCIAL, 'Financial reports'],
@@ -232,5 +233,5 @@ export function checkPermissionGrant({ actor, target, desired }) {
 // Permissions that make an account powerful enough to deserve an audit entry of their own
 export const SENSITIVE_PERMISSIONS = [
   P.EMPLOYEES_MANAGE, P.SETTINGS_MANAGE, P.FEATURES_MANAGE, P.ROLES_MANAGE, P.PROFIT_VIEW, P.STOCK_ADJUST,
-  P.EXPENSES_MANAGE, P.PAYMENTS_COLLECT, P.REPORTS_FINANCIAL, P.BOOKS_ARCHIVE, P.DISCOUNTS_APPROVE, P.CUSTOMERS_EDIT, P.REPORTS_CASHBANK, P.QUOTATIONS_RESERVE, P.PRICING_OVERRIDE, P.QUOTATIONS_APPROVE, P.INVOICES_EDIT, P.EXPENSE_CATEGORIES, P.SUPPLIER_PAYMENTS_ADD, P.SUPPLIERS_EDIT,
+  P.EXPENSES_MANAGE, P.PAYMENTS_COLLECT, P.REPORTS_FINANCIAL, P.BOOKS_ARCHIVE, P.DISCOUNTS_APPROVE, P.CUSTOMERS_EDIT, P.REPORTS_CASHBANK, P.QUOTATIONS_RESERVE, P.PRICING_OVERRIDE, P.QUOTATIONS_APPROVE, P.INVOICES_EDIT, P.EXPENSE_CATEGORIES, P.EXPENSE_CATEGORY_EDIT, P.SUPPLIER_PAYMENTS_ADD, P.SUPPLIERS_EDIT,
 ];
