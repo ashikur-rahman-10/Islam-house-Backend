@@ -56,7 +56,7 @@ router.post('/:id/settlements', authorize(P.PAYMENTS_COLLECT, P.PAYMENTS_COLLECT
     if (!canVerify && String(invoice.salesExecutiveId) !== String(req.user._id)) throw new AppError(403, 'You can only collect on your own invoices');
     if (invoice.dueAmount <= 0) throw new AppError(409, 'This invoice has nothing due');
     const { requestId, ...pay } = req.body; void requestId;
-    return recordPayment({ invoice, ...pay, user: req.user, canVerify, idempotencyKey: key, session });
+    return recordPayment({ invoice, ...pay, dueCollection: true, user: req.user, canVerify, idempotencyKey: key, session });
   }));
   res.status(duplicate ? 200 : 201).json({ payment: doc, duplicate });
 }));

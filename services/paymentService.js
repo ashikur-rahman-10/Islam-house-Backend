@@ -61,7 +61,7 @@ async function applyVerified(payment, userId, session) {
  * they stay "pending" and do not count toward collections or the invoice until verified.
  */
 export async function recordPayment({
-  invoice = null, order = null, customerId = null, method, amount, transactionReference = '',
+  invoice = null, order = null, customerId = null, method, amount, transactionReference = '', dueCollection = false,
   accountId = null, user, canVerify, idempotencyKey, session,
 }) {
   amount = round2(amount);
@@ -78,7 +78,7 @@ export async function recordPayment({
   const doc = {
     paymentNumber: number, invoiceId: invoice?._id ?? null, orderId: order?._id ?? invoice?.orderId ?? null,
     customerId: customerId ?? invoice?.customerId ?? order?.customerId ?? null,
-    paymentType: 'collection', method, amount, accountId: account._id,
+    paymentType: 'collection', method, amount, accountId: account._id, ...(dueCollection && { dueCollection: true }),
     transactionReference: String(transactionReference).trim(),
     verificationStatus: verified ? 'verified' : 'pending',
     collectedBy: user._id, receivedAt: now, createdAt: now,

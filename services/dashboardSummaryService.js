@@ -86,7 +86,7 @@ export async function dashboardSummary(user, { date } = {}) {
     overall.push({ id: 'vendorDue', label: 'Vendor due', value: s.supplierOutstanding, kind: 'money', tone: s.supplierOutstanding > 0 ? 'bad' : undefined, summary: {
       rows: [row('We still have to pay', s.supplierOutstanding, 'money', s.supplierOutstanding > 0 ? 'bad' : undefined), row('Paid in advance', s.supplierAdvance)],
       table: { title: 'By vendor', columns: [['supplier', 'Vendor'], ['purchased', 'Purchased', 'money'], ['paid', 'Paid', 'money'], ['outstanding', 'Balance', 'money']], rows: dues.tables.suppliers.slice(0, 8) },
-      link: '/admin/purchases' } });
+      link: '/admin/suppliers?due=1' } });
   }
   if (can.stockCount) {
     const rows = stock.tables.stock;
