@@ -1,3 +1,4 @@
+import { nameValues } from '../services/auditValues.js';
 import { Router } from 'express';
 import { getCollections } from '../config/db.js';
 import { P } from '../config/permissions.js';
@@ -33,7 +34,7 @@ router.post('/:type', requireAuth, authorize(P.BOOKS_MANAGE), validate(catalogSc
   const doc = { ...req.body, searchName: buildSearchName(req.body), searchKey: buildNameKey(req.body), status: 'active', createdAt: now, updatedAt: now };
   if (await col.findOne({ name: doc.name })) throw new AppError(409, 'This name already exists');
   const { insertedId } = await col.insertOne(doc);
-  await logAudit({ actorId: req.user._id, action: `${req.params.type}.created`, entityType: req.params.type, entityId: insertedId, after: { name: doc.name } });
+  await logAudit({ actorId: req.user._id, action: `${req.params.type}.created`, entityType: req.params.type, entityId: insertedId, label: doc.name, full: { before: null, after: nameValues(doc) } });
   res.status(201).json({ ...doc, _id: insertedId });
 }));
 
@@ -52,7 +53,7 @@ router.patch('/:type/:id', requireAuth, authorize(P.BOOKS_MANAGE), validate(cata
   if (!r) throw new AppError(404, 'Not found');
   // books keep pointing at the same record, so a rename shows everywhere at once; old invoices keep the name they were printed with
   const diff = changedFields(cur, r, ['name', 'nameAlt', 'status', 'bio', 'imageUrl']);
-  if (diff) await logAudit({ actorId: req.user._id, action: `${req.params.type}.updated`, entityType: req.params.type, entityId: _id, before: diff.before, after: diff.after });
+  if (diff) await logAudit({ actorId: req.user._id, action: `${req.params.type}.updated`, entityType: req.params.type, entityId: _id, label: r.name, full: { before: nameValues(cur), after: nameValues(r) } });
   res.json(r);
 }));
 

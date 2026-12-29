@@ -28,6 +28,7 @@ export async function applyDiscount({ ids, all, type, value, name = '', endsOn =
   const costs = await itemCosts(rows);
   const skipped = [];
   const writes = [];
+  const changed = [];
   for (const b of rows) {
     const salePrice = discountedPrice(b.sellingPrice, type, value);
     if (salePrice === null || belowCost(salePrice, costs.get(String(b._id)))) {
@@ -37,23 +38,27 @@ export async function applyDiscount({ ids, all, type, value, name = '', endsOn =
     // an offer with a name or an end date remembers what was there before it
     const previous = b.offer?.previous ?? { salePrice: b.salePrice ?? null, discountType: b.discountType ?? null, discountValue: b.discountValue ?? null };
     const offer = name || endsAt ? { name, endsAt, previous } : null;
-    writes.push({ updateOne: { filter: { _id: b._id }, update: { $set: { salePrice, discountType: type, discountValue: value, offer, updatedAt: new Date() } } } });
+    const set = { salePrice, discountType: type, discountValue: value, offer };
+    changed.push({ before: b, after: { ...b, ...set } });
+    writes.push({ updateOne: { filter: { _id: b._id }, update: { $set: { ...set, updatedAt: new Date() } } } });
   }
   if (writes.length) await books.bulkWrite(writes);
-  return { updated: writes.length, skipped };
+  return { updated: writes.length, skipped, changed };
 }
 
 export async function removeDiscount({ ids, all }) {
   const { books } = getCollections();
   const rows = await books.find(target(ids, all)).toArray();
   const costs = await itemCosts(rows);
+  const changed = [];
   const writes = rows.filter((b) => b.salePrice != null || b.offer).map((b) => {
     const set = restored(b);
     if (belowCost(set.salePrice, costs.get(String(b._id)))) Object.assign(set, { salePrice: null, discountType: null, discountValue: null });
+    changed.push({ before: b, after: { ...b, ...set } });
     return { updateOne: { filter: { _id: b._id }, update: { $set: { ...set, updatedAt: new Date() } } } };
   });
   if (writes.length) await books.bulkWrite(writes);
-  return { updated: writes.length, skipped: [] };
+  return { updated: writes.length, skipped: [], changed };
 }
 
 /** Offers past their end date go back to the old price. */

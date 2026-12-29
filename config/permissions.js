@@ -178,7 +178,7 @@ export const PERMISSION_CATALOG = [
   { id: 'admin', label: 'Administration', permissions: [
     [P.EMPLOYEES_MANAGE, 'Manage employees and their permissions'], [P.SETTINGS_VIEW, 'View settings'], [P.SETTINGS_MANAGE, 'Change settings'],
     [P.DATA_BACKUP, 'Back up, restore and clear all data (Super Admin only)'],
-    [P.AUDIT_VIEW, 'Full audit log'], [P.AUDIT_VIEW_LIMITED, 'Limited audit log'],
+    [P.AUDIT_VIEW, 'Full audit report'], [P.AUDIT_VIEW_LIMITED, 'Audit report of own actions only'],
   ] },
 ].map((g) => ({ ...g, permissions: g.permissions.map(([key, label]) => ({ key, label })) }));
 

@@ -1,3 +1,4 @@
+import { supplierValues } from '../services/auditValues.js';
 import { Router } from 'express';
 import { getCollections } from '../config/db.js';
 import { P } from '../config/permissions.js';
@@ -27,7 +28,7 @@ router.post('/', authorize(P.SUPPLIERS_ADD), validate(supplierSchema), h(async (
   if (await sameName(req.body.name)) throw new AppError(409, 'A supplier with this name already exists');
   const doc = { phone: '', address: '', openingBalance: 0, status: 'active', ...req.body, createdAt: new Date(), createdBy: req.user._id };
   const { insertedId } = await getCollections().suppliers.insertOne(doc);
-  await logAudit({ actorId: req.user._id, action: 'supplier.created', entityType: 'supplier', entityId: insertedId, after: { name: doc.name, openingBalance: doc.openingBalance } });
+  await logAudit({ actorId: req.user._id, action: 'supplier.created', entityType: 'supplier', entityId: insertedId, label: doc.name, full: { before: null, after: supplierValues(doc) } });
   res.status(201).json({ ...doc, _id: insertedId });
 }));
 
@@ -39,7 +40,7 @@ router.patch('/:id', authorize(P.SUPPLIERS_EDIT), validate(supplierSchema.extend
   const before = await getCollections().suppliers.findOne({ _id });
   if (!before) throw new AppError(404, 'Supplier not found');
   const r = await getCollections().suppliers.findOneAndUpdate({ _id }, { $set: { ...rest, updatedAt: new Date() } }, { returnDocument: 'after' });
-  await logAudit({ actorId: req.user._id, action: 'supplier.updated', entityType: 'supplier', entityId: _id, before: { name: before.name, phone: before.phone, address: before.address, status: before.status }, after: rest });
+  await logAudit({ actorId: req.user._id, action: 'supplier.updated', entityType: 'supplier', entityId: _id, label: r.name, full: { before: supplierValues(before), after: supplierValues(r) } });
   res.json(r);
 }));
 

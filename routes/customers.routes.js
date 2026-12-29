@@ -1,3 +1,4 @@
+import { customerValues } from '../services/auditValues.js';
 import { Router } from 'express';
 import { getCollections } from '../config/db.js';
 import { P } from '../config/permissions.js';
@@ -63,8 +64,9 @@ router.patch('/:id', authorize(P.CUSTOMERS_EDIT), validate(customerEditSchema), 
   if (!diff) return res.json(before);
   set.updatedAt = new Date();
   await customers.updateOne({ _id }, { $set: set });
-  await logAudit({ actorId: req.user._id, action: 'customer.updated', entityType: 'customer', entityId: _id, before: diff.before, after: diff.after });
-  res.json(await customers.findOne({ _id }));
+  const after = await customers.findOne({ _id });
+  await logAudit({ actorId: req.user._id, action: 'customer.updated', entityType: 'customer', entityId: _id, label: after.name, full: { before: customerValues(before), after: customerValues(after) } });
+  res.json(after);
 }));
 router.get('/with-due', staff, h(async (req, res) => res.json(await customersWithDue(req.query, req.user))));
 router.get('/:id/ledger', staff, h(async (req, res) => res.json(await ledger(toObjectId(req.params.id), req.user))));

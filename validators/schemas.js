@@ -178,6 +178,13 @@ export const settlementSchema = z.object({
 export const verifySchema = z.object({ body: z.object({ status: z.enum(['verified', 'rejected']), reason: text(300).optional() }).strict() });
 export const reverseSchema = z.object({ body: z.object({ reason: z.string().trim().min(3).max(300) }).strict() });
 
+export const expenseEditSchema = z.object({
+  body: z.object({
+    category: z.string().trim().min(2).max(60).optional(), description: z.string().trim().min(2).max(300).optional(),
+    amount: positive.optional(), reason: text(300).optional(),
+  }).strict(),
+});
+
 export const returnSchema = z.object({
   body: z.object({
     requestId: z.string().trim().min(8).max(100),
