@@ -94,64 +94,80 @@ export async function getInvoice(invoiceNumber, user) {
 // money taken after the sale itself. The settlement marks it; older records are told apart by the time.
 const isDueCollection = (p, sale) => p.dueCollection || !sale.finalizedAt || p.receivedAt - sale.finalizedAt > 60000;
 
+const dhakaDay = (d) => new Date(d.getTime() + 6 * 3600000).toISOString().slice(0, 10);
+
 /**
- * The two never share money:
- * paid      = sold in the period and paid in full at the time of sale (never had a due that was collected later).
- * collected = due money received in the period, whatever the invoice's own date.
- * Only verified, not reversed payments count.
+ * The payments that belong to the sale itself. When something was paid at the counter, whatever else the customer
+ * pays on that same day is part of the same sale. A bill that left the counter fully due has none:
+ * everything paid for it later is a due collection.
+ */
+function salePayments(sale, list) {
+  const atSale = list.filter((p) => !isDueCollection(p, sale));
+  if (!atSale.length || !sale.finalizedAt) return new Set(atSale);
+  return new Set([...atSale, ...list.filter((p) => dhakaDay(p.receivedAt) === dhakaDay(sale.finalizedAt))]);
+}
+
+/**
+ * Every payment received in the period goes into exactly ONE place, so that
+ *   received = paid + partial + collected (+ advance)
+ * always holds and can be checked against the cash of the day.
+ *   paid      = money of a sale that was paid in full with the sale (at the counter, or the rest the same day)
+ *   partial   = money of a sale that was only partly paid with the sale
+ *   collected = money taken later against a due
+ *   advance   = paid for an online order that has no invoice yet
+ * Only verified, not reversed payments count. Returns paid back are reported separately.
  */
 async function moneyInPeriod(base, range) {
   const { sales, payments } = getCollections();
   const good = { paymentType: 'collection', verificationStatus: 'verified', isReversed: { $ne: true } };
-  const fields = { _id: 0, invoiceId: 1, amount: 1, receivedAt: 1, dueCollection: 1 };
-  const byInvoice = (rows) => {
-    const map = new Map();
-    for (const p of rows) map.set(String(p.invoiceId), [...(map.get(String(p.invoiceId)) || []), p]);
-    return map;
-  };
-  const sum = (list) => round2(list.reduce((t, p) => t + p.amount, 0));
+  const when = range ? { receivedAt: { $gte: range.start, $lt: range.end } } : {};
+  const fields = { invoiceId: 1, amount: 1, method: 1, receivedAt: 1, dueCollection: 1 };
+  const add = (a, b) => round2(a + b);
 
-  // full paid at sale
-  const sold = await sales.find(
-    { $and: [base, { paymentStatus: 'paid', finalizedAt: range ? { $gte: range.start, $lt: range.end } : { $ne: null } }] },
-    { projection: { finalizedAt: 1, grandTotal: 1, returnedAmount: 1 } },
+  const received = await payments.find({ ...good, ...when }, { projection: fields }).toArray();
+  const found = await sales.find(
+    { $and: [base, { _id: { $in: received.filter((p) => p.invoiceId).map((p) => p.invoiceId) } }] },
+    { projection: { finalizedAt: 1, grandTotal: 1, dueAmount: 1 } },
   ).toArray();
-  const atSale = byInvoice(await payments.find({ ...good, invoiceId: { $in: sold.map((s) => s._id) } }, { projection: fields }).toArray());
-  const paid = { ids: [], amount: 0 };
-  for (const s of sold) {
-    const upFront = sum((atSale.get(String(s._id)) || []).filter((p) => !isDueCollection(p, s)));
-    const net = round2((s.grandTotal || 0) - (s.returnedAmount || 0));
-    if (net > 0 && upFront >= s.grandTotal) {
-      paid.ids.push(s._id);
-      paid.amount = round2(paid.amount + net);
-    }
-  }
+  // all payments of those invoices: whether a sale was paid in full does not depend on the dates chosen
+  const all = await payments.find({ ...good, invoiceId: { $in: found.map((s) => s._id) } }, { projection: fields }).toArray();
+  const byInvoice = new Map();
+  for (const p of all) byInvoice.set(String(p.invoiceId), [...(byInvoice.get(String(p.invoiceId)) || []), p]);
+  const invoices = new Map(found.map((s) => {
+    const own = salePayments(s, byInvoice.get(String(s._id)) || []);
+    const full = [...own].reduce((t, p) => add(t, p.amount), 0) >= s.grandTotal;
+    return [String(s._id), { sale: s, saleIds: new Set([...own].map((p) => String(p._id))), full }];
+  }));
 
-  // due collected
-  const rows = await payments.find({ ...good, invoiceId: { $ne: null }, ...(range && { receivedAt: { $gte: range.start, $lt: range.end } }) }, { projection: fields }).toArray();
-  const inPeriod = byInvoice(rows);
-  const found = await sales.find({ $and: [base, { _id: { $in: rows.map((p) => p.invoiceId) } }] }, { projection: { finalizedAt: 1 } }).toArray();
-  const collected = { ids: [], amount: 0, byInvoice: new Map() };
-  for (const s of found) {
-    const due = sum(inPeriod.get(String(s._id)).filter((p) => isDueCollection(p, s)));
-    if (due > 0) {
-      collected.ids.push(s._id);
-      collected.byInvoice.set(String(s._id), due);
-      collected.amount = round2(collected.amount + due);
-    }
+  const bucket = () => ({ byInvoice: new Map(), amount: 0, due: 0 });
+  const paid = bucket();
+  const partial = bucket();
+  const collected = bucket();
+  const methods = {};
+  let advance = 0;
+  let total = 0;
+  const everything = !Object.keys(base).length; // no search / channel / own-sales limit
+  for (const p of received) {
+    const inv = p.invoiceId && invoices.get(String(p.invoiceId));
+    if (!inv && (p.invoiceId || !everything)) continue; // an invoice this list does not show
+    total = add(total, p.amount);
+    methods[p.method] = add(methods[p.method] || 0, p.amount);
+    if (!inv) { advance = add(advance, p.amount); continue; }
+    let to = collected;
+    if (inv.saleIds.has(String(p._id))) to = inv.full ? paid : partial;
+    const key = String(p.invoiceId);
+    if (!to.byInvoice.has(key)) to.due = add(to.due, inv.sale.dueAmount || 0);
+    to.byInvoice.set(key, add(to.byInvoice.get(key) || 0, p.amount));
+    to.amount = add(to.amount, p.amount);
   }
-  // partly paid: something has been paid, something is still due (by the invoice's own date)
-  const part = await sales.find(
-    { $and: [base, { dueAmount: { $gt: 0 }, paidAmount: { $gt: 0 }, finalizedAt: range ? { $gte: range.start, $lt: range.end } : { $ne: null } }] },
-    { projection: { paidAmount: 1, dueAmount: 1 } },
-  ).toArray();
-  const partial = {
-    ids: part.map((s) => s._id),
-    amount: round2(part.reduce((t, s) => t + s.paidAmount, 0)),
-    due: round2(part.reduce((t, s) => t + s.dueAmount, 0)),
-  };
+  for (const b of [paid, partial, collected]) b.ids = [...b.byInvoice.keys()].map((id) => invoices.get(id).sale._id);
 
-  return { paid, collected, partial };
+  // money given back for returns in the same dates
+  const refunds = await payments.find({ paymentType: 'refund', verificationStatus: 'verified', ...when }, { projection: { invoiceId: 1, amount: 1 } }).toArray();
+  const visible = everything ? null : new Set((await sales.find({ $and: [base, { _id: { $in: refunds.map((r) => r.invoiceId) } }] }, { projection: { _id: 1 } }).toArray()).map((s) => String(s._id)));
+  const refunded = refunds.filter((r) => !visible || visible.has(String(r.invoiceId))).reduce((t, r) => add(t, r.amount), 0);
+
+  return { paid, partial, collected, advance, total, methods, refunded };
 }
 
 export async function listInvoices(q, user) {
@@ -179,6 +195,11 @@ export async function listInvoices(q, user) {
   if (q.view === 'collected') for (const i of items) i.collected = money.collected.byInvoice.get(String(i._id)) || 0;
   return {
     items, total, page, pages: Math.ceil(total / limit),
-    summary: { paidAmount: money.paid.amount, paidCount: money.paid.ids.length, collectedAmount: money.collected.amount, collectedCount: money.collected.ids.length, partialAmount: money.partial.amount, partialDue: money.partial.due, partialCount: money.partial.ids.length },
+    summary: {
+      paidAmount: money.paid.amount, paidCount: money.paid.ids.length,
+      collectedAmount: money.collected.amount, collectedCount: money.collected.ids.length,
+      partialAmount: money.partial.amount, partialDue: money.partial.due, partialCount: money.partial.ids.length,
+      advance: money.advance, received: money.total, refunded: money.refunded, methods: money.methods,
+    },
   };
 }
