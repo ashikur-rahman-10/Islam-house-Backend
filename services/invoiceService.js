@@ -4,6 +4,7 @@ import { P, hasPermission } from '../config/permissions.js';
 import { AppError } from '../utils/AppError.js';
 import { escapeRegex, paging, randomToken, sha256 } from '../utils/helpers.js';
 import { dhakaRange } from '../utils/dateRange.js';
+import { addressRegexes } from '../utils/search.js';
 import { round2 } from './financeMath.js';
 import { fillMrp } from '../utils/mrp.js';
 import { getSettings } from './settingsService.js';
@@ -177,6 +178,8 @@ export async function listInvoices(q, user) {
   if (q.q) {
     const rx = new RegExp(escapeRegex(q.q.trim()), 'i');
     filter.$or = [{ invoiceNumber: rx }, { 'customerSnapshot.name': rx }, { 'customerSnapshot.phone': rx }];
+    const words = addressRegexes(q.q);
+    if (words.length) filter.$or.push({ $and: words.map((w) => ({ 'customerSnapshot.address': w })) });
   }
   if (q.channel) filter.saleChannel = q.channel;
   const range = q.from && q.to ? dhakaRange(q.from, q.to) : null;

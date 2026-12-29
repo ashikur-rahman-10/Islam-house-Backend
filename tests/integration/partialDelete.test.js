@@ -36,6 +36,14 @@ test('only the chosen parts are deleted', { skip, timeout: 120000 }, async () =>
     assert.equal(await C.financialTransactions.countDocuments(), 1); // only the payment entry went
     assert.equal((await C.inventory.findOne({})).quantityReserved, 0);
 
+    // removing books with "start numbering again" leaves everything else, and only unused numbers restart
+    await C.invoiceCounters.insertMany([{ _id: 'seq-sku', lastNumber: 9 }, { _id: 'run-expense', lastNumber: 4 }]);
+    await deleteParts({ ...who, parts: ['books', 'counters'] });
+    assert.equal(await C.books.countDocuments(), 0);
+    assert.equal(await C.inventory.countDocuments(), 0);
+    assert.equal(await C.expenses.countDocuments(), 1);
+    assert.deepEqual((await C.invoiceCounters.find({}).toArray()).map((x) => x._id), ['run-expense']);
+
     await deleteParts({ ...who, parts: ['customers', 'accounts'] });
     assert.equal(await C.users.countDocuments(), 1); // staff stay
     assert.equal(await C.accounts.countDocuments(), 5); // made again

@@ -4,6 +4,7 @@ import { P, hasPermission } from '../config/permissions.js';
 import { AppError } from '../utils/AppError.js';
 import { escapeRegex, paging } from '../utils/helpers.js';
 import { normalizePhone, searchDigits } from '../utils/phone.js';
+import { addressRegexes } from '../utils/search.js';
 import { logAudit } from './auditService.js';
 
 export const primaryAddress = (c) => {
@@ -25,16 +26,31 @@ export async function createCustomer({ name, phone, email = '', address = '', no
   return { ...doc, _id: insertedId, primaryAddress: primaryAddress(doc) };
 }
 
-/** Search by full/partial mobile number (any format) or by name. Returns every match, paginated. */
+/** one clause per typed word; each word may be in the address or in the area */
+const addressMatch = (term, prefix = '') => {
+  const words = addressRegexes(term);
+  return words.length ? { $and: words.map((w) => ({ $or: [{ [`${prefix}addresses.address`]: w }, { [`${prefix}addresses.area`]: w }] })) } : null;
+};
+
+/**
+ * Search by full/partial mobile number (any format) or by name. Returns every match, paginated.
+ * byAddress=1 also searches the address (not used by the POS). type=online|offline: with or without a website account.
+ */
 export async function searchCustomers(q) {
   const { customers } = getCollections();
   const { page, limit, skip } = paging(q, 10);
   const filter = { status: { $ne: 'disabled' } };
+  if (q.type === 'online') filter.userId = { $ne: null };
+  if (q.type === 'offline') filter.userId = null;
   const term = String(q.q || '').trim();
   if (term) {
+    const byAddress = q.byAddress === '1';
     const digits = searchDigits(term);
     const or = [{ name: new RegExp(escapeRegex(term), 'i') }];
-    if (digits.length >= 3) or.push({ phoneNormalized: new RegExp(escapeRegex(digits)) });
+    // in an address search, the numbers of a house or post code must not match mobile numbers
+    if (digits.length >= 3 && (!byAddress || /^[\d\s+()-]+$/.test(term))) or.push({ phoneNormalized: new RegExp(escapeRegex(digits)) });
+    const address = byAddress ? addressMatch(term) : null;
+    if (address) or.push(address);
     filter.$or = or;
   }
   const [items, total] = await Promise.all([
@@ -42,6 +58,21 @@ export async function searchCustomers(q) {
     customers.countDocuments(filter),
   ]);
   return { items: items.map((c) => ({ ...c, primaryAddress: primaryAddress(c) })), total, page, pages: Math.ceil(total / limit) };
+}
+
+/** Staff who may only see their own sales also see only their own figures */
+const ownSales = (user) => (hasPermission(user, P.SALES_VIEW_ALL) || hasPermission(user, P.PAYMENTS_VIEW) ? {} : { salesExecutiveId: user._id });
+
+/** adds dueAmount (everything still unpaid) to each customer of a list */
+export async function withDues(items, user) {
+  const rows = items.length
+    ? await getCollections().sales.aggregate([
+      { $match: { customerId: { $in: items.map((c) => c._id) }, dueAmount: { $gt: 0 }, status: { $ne: 'cancelled' }, ...ownSales(user) } },
+      { $group: { _id: '$customerId', due: { $sum: '$dueAmount' } } },
+    ]).toArray()
+    : [];
+  const due = new Map(rows.map((r) => [String(r._id), Math.round(r.due * 100) / 100]));
+  return items.map((c) => ({ ...c, dueAmount: due.get(String(c._id)) || 0 }));
 }
 
 /** The address text copied onto an invoice so later customer edits never change history */
@@ -88,7 +119,7 @@ export async function ledger(customerId, user) {
   };
 }
 
-/** Customers who still owe money, biggest due first (no search needed; optional q narrows by name / mobile number) */
+/** Customers who still owe money, biggest due first (no search needed; optional q narrows by name / mobile number / address) */
 export async function customersWithDue(q, user) {
   const { sales } = getCollections();
   const { page, limit, skip } = paging(q, 20);
@@ -104,7 +135,9 @@ export async function customersWithDue(q, user) {
   const term = String(q.q || '').trim();
   const digits = searchDigits(term);
   const or = [{ 'c.name': new RegExp(escapeRegex(term), 'i') }];
-  if (digits.length >= 3) or.push({ 'c.phoneNormalized': new RegExp(escapeRegex(digits)) });
+  if (digits.length >= 3 && /^[\d\s+()-]+$/.test(term)) or.push({ 'c.phoneNormalized': new RegExp(escapeRegex(digits)) });
+  const address = addressMatch(term, 'c.');
+  if (address) or.push(address);
 
   const [r] = await sales.aggregate([
     { $match: { dueAmount: { $gt: 0 }, customerId: { $ne: null }, ...own, ...dateMatch } },

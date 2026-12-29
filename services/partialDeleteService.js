@@ -26,8 +26,29 @@ export const DELETE_PARTS = [
     note: 'The five standard accounts are made again, starting from zero.' },
   { id: 'banners', label: 'Storefront banners', collections: ['banners'] },
   { id: 'migration', label: 'Records imported from the old software', collections: ['migrationImports'], needs: ['sales', 'suppliers'] },
-  { id: 'counters', label: 'Start numbering again from 1 (invoice, payment, item code ...)', collections: ['invoiceCounters'], needs: ['books', 'sales', 'suppliers', 'expenses'] },
+  { id: 'counters', label: 'Start numbering again from 1 (invoice, payment, item code ...)', collections: ['invoiceCounters'],
+    note: 'Only numbers whose records are all gone start again from 1. Nothing else is deleted; other numbers carry on.' },
 ];
+
+// which records use each number counter (run-invoice, seq-sku, old yearly invoice-2026 ...)
+export const COUNTER_OWNERS = {
+  invoice: ['sales'], 'opening-due': ['sales'], payment: ['payments'], return: ['returns'], order: ['orders'], quotation: ['quotations'],
+  batch: ['inventoryBatches'], expense: ['expenses'], 'supplier-payment': ['supplierPayments', 'purchases'], purchase: ['purchases'],
+  'production-job': ['productionJobs'], sku: ['books'], customer: ['customers'],
+};
+export const counterName = (id) => String(id).replace(/^(run|seq)-/, '').replace(/-\d{4}$/, '');
+
+/** A counter is removed only when nothing uses its numbers any more, so a number can never be given twice. */
+async function resetCounters(c) {
+  const ids = [];
+  for (const { _id } of await c.invoiceCounters.find({}).toArray()) {
+    const owners = COUNTER_OWNERS[counterName(_id)];
+    if (!owners) continue;
+    const used = await Promise.all(owners.map((n) => c[n].countDocuments()));
+    if (used.every((n) => n === 0)) ids.push(_id);
+  }
+  return ids.length ? (await c.invoiceCounters.deleteMany({ _id: { $in: ids } })).deletedCount : 0;
+}
 
 /** The chosen parts plus everything they need, in the order of DELETE_PARTS. */
 export function withNeeds(ids) {
@@ -65,7 +86,8 @@ export async function deleteParts({ parts, confirm, ...who }) {
     throw new AppError(409, 'Some stock is held for open online orders or quotations. Cancel them first, or also choose "Invoices, sales..."');
   }
   const deleted = {};
-  for (const part of chosen) {
+  for (const part of chosen) { // 'counters' is last in the list, so it sees what is left after the others
+    if (part.id === 'counters') { deleted[part.id] = await resetCounters(c); continue; }
     let n = 0;
     for (const name of part.collections) n += (await c[name].deleteMany({})).deletedCount;
     if (part.ledger) await c.financialTransactions.deleteMany({ referenceType: part.ledger });

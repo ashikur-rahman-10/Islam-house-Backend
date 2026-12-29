@@ -1,3 +1,4 @@
+import { addressRegexes } from '../utils/search.js';
 import { assertNotBelowCost } from './priceFloor.js';
 import { itemCosts } from './costService.js';
 import { getCollections, runInTransaction } from '../config/db.js';
@@ -197,6 +198,8 @@ export async function listQuotations({ user, query }) {
   if (query.status) filter.status = String(query.status);
   const term = String(query.q || '').trim();
   if (term) filter.$or = [{ number: { $regex: term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' } }, { 'customerSnapshot.name': { $regex: term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' } }];
+  const words = addressRegexes(term);
+  if (words.length) filter.$or.push({ $and: words.map((w) => ({ 'customerSnapshot.address': w })) });
   const [items, total] = await Promise.all([
     quotations.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray(),
     quotations.countDocuments(filter),

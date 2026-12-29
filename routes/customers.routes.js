@@ -8,7 +8,7 @@ import { customerSchema, customerEditSchema, profileSchema } from '../validators
 import { changedFields } from '../utils/diff.js';
 import { normalizePhone } from '../utils/phone.js';
 import { logAudit } from '../services/auditService.js';
-import { createCustomer, customersWithDue, ledger, searchCustomers } from '../services/customerService.js';
+import { createCustomer, customersWithDue, ledger, searchCustomers, withDues } from '../services/customerService.js';
 import { asyncHandler as h } from '../utils/asyncHandler.js';
 import { toObjectId } from '../utils/objectId.js';
 import { AppError } from '../utils/AppError.js';
@@ -33,7 +33,11 @@ router.patch('/me', validate(profileSchema), h(async (req, res) => {
 
 // ---- staff ----
 const staff = authorize(P.POS_SELL, P.PAYMENTS_COLLECT, P.PAYMENTS_COLLECT_OWN, P.PAYMENTS_VIEW, P.SALES_VIEW_ALL);
-router.get('/', staff, h(async (req, res) => res.json(await searchCustomers(req.query))));
+router.get('/', staff, h(async (req, res) => {
+  const found = await searchCustomers(req.query);
+  if (req.query.withDue === '1') found.items = await withDues(found.items, req.user);
+  res.json(found);
+}));
 router.post('/', authorize(P.POS_SELL, P.PAYMENTS_COLLECT), validate(customerSchema), h(async (req, res) => {
   res.status(201).json(await createCustomer(req.body)); // always a new record - shared mobile numbers are allowed
 }));

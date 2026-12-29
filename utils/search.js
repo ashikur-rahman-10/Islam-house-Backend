@@ -96,6 +96,16 @@ export function phoneticKey(text) {
   return out.replace(/[\u200c\u200d']/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').split(' ').filter(Boolean).map(tokenKey).filter(Boolean).join(' ');
 }
 
+// Address search: every typed word must be in the address, in any order. Bangla and English digits match each other,
+// and so do the two ways of typing য় ড় ঢ়.
+const BN_NUM = '০১২৩৪৫৬৭৮৯';
+export const addressRegexes = (term) => String(term ?? '').normalize('NFC').split(/[\s,;।]+/).filter(Boolean).slice(0, 8).map((word) => new RegExp(
+  word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    .replace(/[0-9০-৯]/g, (d) => { const n = d <= '9' ? Number(d) : BN_NUM.indexOf(d); return `[${n}${BN_NUM[n]}]`; })
+    .replace(/([যডঢ])\u09BC/g, (m, c) => `(?:${m}|${{ 'য': '\u09DF', 'ড': '\u09DC', 'ঢ': '\u09DD' }[c]})`),
+  'i',
+));
+
 export const MIN_KEY_LENGTH = 3; // shorter skeletons ("sl", "k") would match far too many books
 /** the skeleton to search for a typed word, or null when the word is too short for sound-alike matching */
 export const phoneticClauseKey = (token) => { const k = phoneticKey(token); return k.length >= MIN_KEY_LENGTH ? k : null; };
