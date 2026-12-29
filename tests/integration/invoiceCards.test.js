@@ -44,6 +44,13 @@ test('invoice list cards', { skip, timeout: 120000 }, async () => {
     assert.deepEqual(collected.items.map((i) => i.invoiceNumber).sort(), ['LATER', 'OLD', 'PART']);
     assert.equal(paid.summary.paidAmount, 160);
     assert.equal(collected.summary.collectedAmount, 135 + 200 + 500);
+
+    // partly paid: paid something, still owes something
+    await make('HALF', day(28), 1000, [[400, day(28)]]);
+    await make('NOTHING', day(28), 1000, []);
+    const partial = await get('partial');
+    assert.deepEqual(partial.items.map((i) => i.invoiceNumber), ['HALF']);
+    assert.deepEqual([partial.summary.partialAmount, partial.summary.partialDue], [400, 600]);
   } finally {
     await db.getDb().dropDatabase();
     await db.closeDB();

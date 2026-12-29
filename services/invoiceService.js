@@ -140,7 +140,18 @@ async function moneyInPeriod(base, range) {
       collected.amount = round2(collected.amount + due);
     }
   }
-  return { paid, collected };
+  // partly paid: something has been paid, something is still due (by the invoice's own date)
+  const part = await sales.find(
+    { $and: [base, { dueAmount: { $gt: 0 }, paidAmount: { $gt: 0 }, finalizedAt: range ? { $gte: range.start, $lt: range.end } : { $ne: null } }] },
+    { projection: { paidAmount: 1, dueAmount: 1 } },
+  ).toArray();
+  const partial = {
+    ids: part.map((s) => s._id),
+    amount: round2(part.reduce((t, s) => t + s.paidAmount, 0)),
+    due: round2(part.reduce((t, s) => t + s.dueAmount, 0)),
+  };
+
+  return { paid, collected, partial };
 }
 
 export async function listInvoices(q, user) {
@@ -155,7 +166,7 @@ export async function listInvoices(q, user) {
   const range = q.from && q.to ? dhakaRange(q.from, q.to) : null;
   // the two cards: paid in full at sale, and due money collected in these dates
   const money = await moneyInPeriod({ ...filter }, range);
-  const view = { paid: money.paid, collected: money.collected }[q.view];
+  const view = { paid: money.paid, collected: money.collected, partial: money.partial }[q.view];
   if (view) filter._id = { $in: view.ids };
   else {
     if (q.dueOnly === 'true') filter.dueAmount = { $gt: 0 };
@@ -168,6 +179,6 @@ export async function listInvoices(q, user) {
   if (q.view === 'collected') for (const i of items) i.collected = money.collected.byInvoice.get(String(i._id)) || 0;
   return {
     items, total, page, pages: Math.ceil(total / limit),
-    summary: { paidAmount: money.paid.amount, paidCount: money.paid.ids.length, collectedAmount: money.collected.amount, collectedCount: money.collected.ids.length },
+    summary: { paidAmount: money.paid.amount, paidCount: money.paid.ids.length, collectedAmount: money.collected.amount, collectedCount: money.collected.ids.length, partialAmount: money.partial.amount, partialDue: money.partial.due, partialCount: money.partial.ids.length },
   };
 }
