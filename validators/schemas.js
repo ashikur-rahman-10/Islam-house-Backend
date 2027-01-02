@@ -124,7 +124,12 @@ const payLine = z.object({ method: methods, amount: positive, transactionReferen
 export const posSaleSchema = z.object({
   body: z.object({
     requestId: z.string().trim().min(8).max(100),
-    items: z.array(z.object({ bookId: oid, quantity: qty, discountAmount: money.optional(), discountPercent: z.number().min(0).max(100).optional(), unitPriceOverride: money.optional() }).strict()).min(1).max(200),
+    items: z.array(z.object({ bookId: oid, quantity: qty, discountAmount: money.optional(), discountPercent: z.number().min(0).max(100).optional(), unitPriceOverride: money.optional(),
+      // offline bills: the signed price the counter PC was given
+      priceProof: z.object({ mrp: z.number().min(0), wholesale: z.number().min(0).nullable().optional(), token: z.string().max(200) }).strict().optional(),
+    }).strict()).min(1).max(200),
+    offline: z.object({ billNumber: z.string().trim().min(3).max(40), soldAt: z.string().datetime(), total: money }).strict().optional(),
+    newCustomer: z.object({ key: z.string().trim().min(6).max(60), name: z.string().trim().min(2).max(100), phone, address: z.string().trim().max(300) }).strict().optional(),
     orderDiscount: money.optional(),
     orderDiscountPercent: z.number().min(0).max(100).optional(),
     priceList: z.enum(['retail', 'wholesale']).optional(),

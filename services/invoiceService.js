@@ -177,7 +177,7 @@ export async function listInvoices(q, user) {
   const filter = { ...ownerFilter(user) };
   if (q.q) {
     const rx = new RegExp(escapeRegex(q.q.trim()), 'i');
-    filter.$or = [{ invoiceNumber: rx }, { 'customerSnapshot.name': rx }, { 'customerSnapshot.phone': rx }];
+    filter.$or = [{ invoiceNumber: rx }, { 'customerSnapshot.name': rx }, { 'customerSnapshot.phone': rx }, { 'offline.billNumber': rx }];
     const words = addressRegexes(q.q);
     if (words.length) filter.$or.push({ $and: words.map((w) => ({ 'customerSnapshot.address': w })) });
   }

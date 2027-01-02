@@ -17,6 +17,7 @@ import { employeeSnapshot } from '../config/employeeAuth.js';
 import { isCombo } from '../config/combo.js';
 import { resolveDiscounts } from './discountPolicy.js';
 import { logAudit } from './auditService.js';
+import { offlineCustomer, readPriceProof, saleTime } from './offlineService.js';
 import { P, hasPermission } from '../config/permissions.js';
 
 /**
@@ -27,7 +28,7 @@ import { P, hasPermission } from '../config/permissions.js';
  */
 export async function finalizeSale({
   session, channel, order = null, customer = null, lines, orderDiscount = 0, shippingFee = 0,
-  payments = [], user, salesExecutiveId, reservedAllocations = null, addressText = '', canVerify, idempotencyKey,
+  payments = [], user, salesExecutiveId, reservedAllocations = null, addressText = '', canVerify, idempotencyKey, offline = null,
 }) {
   const { sales, payments: paymentsCol, orders, books: booksCol } = getCollections();
   const settings = await getSettings({ session });
@@ -56,7 +57,17 @@ export async function finalizeSale({
   }
   const costed = lines.map((l) => ({ ...l, costTotal: costOfAllocations(allocByBook.get(String(l.bookId))) }));
   const totals = computeSaleTotals({ lines: costed, orderDiscount, shippingFee });
-  assertNotBelowCost(totals.items.map((i) => ({ title: i.titleSnapshot, lineTotal: i.lineTotal, cost: i.costTotal || (docById.get(String(i.bookId))?.purchaseCost || 0) * i.quantity })), orderDiscount);
+  // an offline bill must become exactly the invoice that was printed: never a different amount without anyone seeing it
+  if (offline && Math.round(offline.total * 100) !== Math.round(totals.grandTotal * 100)) {
+    throw new AppError(409, `The price has changed since this bill was printed (printed ${offline.total}, now ${totals.grandTotal})`);
+  }
+  let belowCostReason = '';
+  try {
+    assertNotBelowCost(totals.items.map((i) => ({ title: i.titleSnapshot, lineTotal: i.lineTotal, cost: i.costTotal || (docById.get(String(i.bookId))?.purchaseCost || 0) * i.quantity })), orderDiscount);
+  } catch (e) {
+    if (!offline) throw e;
+    belowCostReason = e.message; // the money was already taken at the counter: record the sale and flag it for the admin
+  }
 
   // existing verified/pending payments already taken against the online order
   const orderPays = order ? await paymentsCol.find({ orderId: order._id, invoiceId: null, paymentType: 'collection' }, { session }).toArray() : [];
@@ -68,7 +79,7 @@ export async function finalizeSale({
   }
 
   const { number, sequence } = await nextNumber('invoice', settings.invoice.prefix, { session });
-  const now = new Date();
+  const now = offline?.soldAt ?? new Date();
   const sale = {
     invoiceNumber: number, invoiceSequence: sequence, orderId: order?._id ?? null,
     customerId: customer?._id ?? null,
@@ -88,6 +99,7 @@ export async function finalizeSale({
     paidAmount: 0, refundedAmount: 0, returnedAmount: 0, dueAmount: totals.grandTotal, paymentStatus: 'unpaid',
     createdBy: user._id, employeeSnapshot: employeeSnapshot(user), salesExecutiveId: salesExecutiveId ?? user._id, finalizedAt: now, createdAt: now,
     ...(idempotencyKey && { idempotencyKey }),
+    ...(offline && { offline: { billNumber: offline.billNumber, soldAt: offline.soldAt, syncedAt: new Date() } }),
   };
   const { insertedId } = await sales.insertOne(sale, { session });
   sale._id = insertedId;
@@ -116,9 +128,13 @@ export async function finalizeSale({
   for (const p of payments) {
     await recordPayment({
       invoice: current, order, customerId: customer?._id ?? null, method: p.method, amount: p.amount,
-      transactionReference: p.transactionReference, accountId: p.accountId, user, canVerify, session,
+      transactionReference: p.transactionReference, accountId: p.accountId, user, canVerify, session, receivedAt: offline?.soldAt,
     });
     current = await sales.findOne({ _id: insertedId }, { session });
+  }
+
+  if (belowCostReason) {
+    await logAudit({ actorId: user._id, action: 'sale.below_cost_offline', entityType: 'sale', entityId: insertedId, after: { billNumber: offline.billNumber, warning: belowCostReason } }, { session });
   }
 
   const token = await issueToken(insertedId, { session });
@@ -132,6 +148,7 @@ export async function createPosSale({ user, body }) {
   const canVerify = hasPermission(user, P.PAYMENTS_COLLECT);
 
   let token = null;
+  const offline = body.offline ? { billNumber: body.offline.billNumber, total: body.offline.total, soldAt: saleTime(body.offline.soldAt) } : null;
   const { doc, duplicate } = await withIdempotency(sales, key, () => runInTransaction(async (session) => {
     const docs = await books.find({ _id: { $in: body.items.map((i) => i.bookId) } }, { session }).toArray();
     const byId = new Map(docs.map((d) => [String(d._id), d]));
@@ -145,8 +162,11 @@ export async function createPosSale({ user, body }) {
     const lines = body.items.map((i) => {
       const b = byId.get(String(i.bookId));
       if (!b) throw new AppError(404, 'An item in the cart no longer exists');
-      if (['archived', 'inactive'].includes(b.status)) throw new AppError(409, `"${b.title}" is not available for sale`);
-      const listPrice = priceFor(b, priceList, (x) => x.sellingPrice); // the counter starts from the MRP; discounts are given there
+      // an offline bill was already handed over, so a later status change cannot undo it
+      if (!offline && ['archived', 'inactive'].includes(b.status)) throw new AppError(409, `"${b.title}" is not available for sale`);
+      const signed = offline ? readPriceProof(b._id, i.priceProof, offline.soldAt) : null;
+      const priced = signed ? { ...b, sellingPrice: signed.mrp, wholesalePrice: signed.wholesale ?? b.wholesalePrice } : b;
+      const listPrice = priceFor(priced, priceList, (x) => x.sellingPrice); // the counter starts from the MRP; discounts are given there
       let unitPrice = listPrice;
       if (i.unitPriceOverride !== undefined && i.unitPriceOverride !== listPrice) {
         if (!posSettings.pos?.allowPriceChange) throw new AppError(403, 'Changing a price at the POS is turned off in Settings');
@@ -156,7 +176,7 @@ export async function createPosSale({ user, body }) {
       }
       return {
         bookId: b._id, quantity: i.quantity, unitPrice, discountAmount: i.discountAmount || 0, discountPercent: i.discountPercent || 0,
-        titleSnapshot: b.title, skuSnapshot: b.sku, mrpSnapshot: b.sellingPrice,
+        titleSnapshot: b.title, skuSnapshot: b.sku, mrpSnapshot: priced.sellingPrice,
       };
     });
 
@@ -165,6 +185,8 @@ export async function createPosSale({ user, body }) {
     if (body.customerId) {
       customer = await getCollections().customers.findOne({ _id: body.customerId }, { session });
       if (!customer) throw new AppError(404, 'Customer not found');
+    } else if (body.newCustomer) {
+      customer = await offlineCustomer(user, body.newCustomer, { session });
     }
 
     // discounts: the server turns percentages into amounts and enforces permission + limit (the master price is never changed)
@@ -184,7 +206,7 @@ export async function createPosSale({ user, body }) {
 
     const r = await finalizeSale({
       session, channel: 'offline', customer, addressText: addressSnapshot(customer, body.addressIndex), lines: d.lines, orderDiscount: d.orderDiscount,
-      payments: body.payments || [], user, salesExecutiveId: executive, canVerify, idempotencyKey: key,
+      payments: body.payments || [], user, salesExecutiveId: executive, canVerify, idempotencyKey: key, offline,
     });
     token = r.verifyToken;
     for (const o of overrides) {
@@ -200,5 +222,10 @@ export async function createPosSale({ user, body }) {
     }
     return r.sale;
   }));
+  // the first attempt reached the server but its answer was lost: remember the number that was printed
+  if (duplicate && offline && !doc.offline) {
+    doc.offline = { billNumber: offline.billNumber, soldAt: offline.soldAt, syncedAt: new Date() };
+    await sales.updateOne({ _id: doc._id }, { $set: { offline: doc.offline } });
+  }
   return { sale: doc, verifyToken: token, duplicate };
 }

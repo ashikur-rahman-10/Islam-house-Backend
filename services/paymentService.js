@@ -41,7 +41,7 @@ async function applyOrderPaid(orderId, delta, session) {
 }
 
 /** Marks a pending/new payment as counted: sale/order totals + cash movement */
-async function applyVerified(payment, userId, session) {
+async function applyVerified(payment, userId, session, date) {
   if (payment.invoiceId) {
     const updated = await applySaleDelta(payment.invoiceId, { paid: payment.amount },
       { session, guard: { dueAmount: { $gte: payment.amount } } });
@@ -51,7 +51,7 @@ async function applyVerified(payment, userId, session) {
   await recordMoney({
     accountId: payment.accountId, direction: 'in', amount: payment.amount,
     transactionType: payment.orderId && !payment.invoiceId ? 'order_payment' : 'sale_collection',
-    referenceType: 'payment', referenceId: payment._id, userId, session,
+    referenceType: 'payment', referenceId: payment._id, userId, session, date,
   });
 }
 
@@ -62,7 +62,7 @@ async function applyVerified(payment, userId, session) {
  */
 export async function recordPayment({
   invoice = null, order = null, customerId = null, method, amount, transactionReference = '', dueCollection = false,
-  accountId = null, user, canVerify, idempotencyKey, session,
+  accountId = null, user, canVerify, idempotencyKey, session, receivedAt = null,
 }) {
   amount = round2(amount);
   if (!(amount > 0)) throw new AppError(400, 'Payment amount must be greater than zero');
@@ -81,12 +81,13 @@ export async function recordPayment({
     paymentType: 'collection', method, amount, accountId: account._id, ...(dueCollection && { dueCollection: true }),
     transactionReference: String(transactionReference).trim(),
     verificationStatus: verified ? 'verified' : 'pending',
-    collectedBy: user._id, receivedAt: now, createdAt: now,
+    collectedBy: user._id, receivedAt: receivedAt ?? now, createdAt: now,
     ...(idempotencyKey && { idempotencyKey }),
   };
   const { insertedId } = await getCollections().payments.insertOne(doc, { session });
   doc._id = insertedId;
-  if (verified) await applyVerified(doc, user._id, session);
+  // an offline bill's cash belongs to the day it was taken, not the day it reached the server
+  if (verified) await applyVerified(doc, user._id, session, receivedAt ?? undefined);
   return doc;
 }
 

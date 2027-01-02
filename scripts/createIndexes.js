@@ -19,6 +19,7 @@ const INDEXES = [
   // NOT unique on purpose: several customers can share one mobile number
   ['customers', { phone: 1 }, { name: 'phone' }],
   ['customers', { phoneNormalized: 1 }, { name: 'phoneNormalized' }],
+  ['customers', { offlineKey: 1 }, { sparse: true, name: 'offlineKey' }],
   ['inventoryBatches', { batchNumber: 1 }, { unique: true, name: 'uniq_batchNumber' }],
   ['inventoryBatches', { bookId: 1, status: 1, receivedAt: 1 }, { name: 'fifo' }],
   // receiving the same purchase line twice cannot create a second batch
